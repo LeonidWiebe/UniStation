@@ -3,6 +3,19 @@
 Updated 12 December 2026. Static inspection, automated execution and manual
 acceptance are recorded separately.
 
+## FIX-003: two-vertex arc closure
+
+The working-source fix permits a line and a closing circular arc with two
+distinct vertices. The straight-close requirement remains three vertices.
+Static review and regression preparation are complete; targeted execution
+awaits agreement. No new Python, FreeCAD or GUI run is claimed here.
+
+Proposed checks: all 27 tests in `tests/test_wire.py`, then the four FreeCAD
+1.1.4 Qt scenarios `wire_center_arc`, `wire_closed_button`,
+`wire_closed_first_point_world` and `wire_insufficient_points`.
+The extended arc scenario covers the two-edge closed Part.Wire, preview,
+compass-mode restoration and Undo/Redo. Prior results below retain their scope.
+
 ## Local alpha.13 candidate — 8 December 2026
 
 The accepted post-audit working sources are packaged in a new local Windows

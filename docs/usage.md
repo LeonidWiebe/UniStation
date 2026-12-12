@@ -30,6 +30,10 @@ These controls are included in the published alpha.12 build.
   Switch back to **Line** before confirming the end to discard the center
   and resume from the last vertex. **Finish wire** and **Close contour** save
   the completed segments in one object.
+  In the working sources, an arc endpoint at the first vertex closes a
+  two-vertex line-and-arc contour. Straight closing, including **Close contour**,
+  still requires at least three vertices. This FIX-003 change is newer than
+  the existing installers; [targeted checks](testing.md#fix-003-two-vertex-arc-closure).
 
 ## Layers and attributes
 

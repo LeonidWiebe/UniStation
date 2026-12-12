@@ -129,10 +129,12 @@ class WireSession(InputSession):
         if explicit and self._length(point, end) > self.backend.tolerance:
             return self.reject_point(tr('Choose a point on the arc circle.'))
         if self._length(self.points[0], end) <= self.backend.tolerance:
-            if len(self.points) < 3:
-                return self._reject_arc_point(tr('A closed contour needs at least three points.'), explicit)
+            if len(self.points) < 2:
+                return self._reject_arc_point(tr('Choose an arc end different from the start and center.'), explicit)
             self.arcs[len(self.points) - 1] = arc
-            return self.close_contour()
+            # The arc supplies the closing edge; Close's three-point guard is
+            # for a straight closing segment, which would retrace two vertices.
+            return self._create(True)
         self._leave_arc()
         return self._add_vertex(end, explicit, arc)
 

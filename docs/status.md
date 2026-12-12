@@ -60,7 +60,10 @@ acceptance. [Acceptance](testing.md).
 
 These changes were merged into the working checkout on 12 December after
 the alpha.13 build. Existing installers were not rebuilt or republished.
-The next audit package is FIX-003, closing a Wire with an arc at two vertices.
+FIX-003 is implemented in the working sources: a circular arc can close a Wire
+with two distinct vertices, while straight closing still needs three.
+Targeted execution is pending; this is not acceptance of the fix or a new
+installer. [Check status](testing.md#fix-003-two-vertex-arc-closure).
 PDF work is deferred until the drawing workflow needs printing.
 Project configuration, external layer libraries, cells, references and saved
 views remain planned. [Development workflow](development.md).

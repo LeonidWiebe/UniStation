@@ -2,6 +2,9 @@
 
 ## Working changes after alpha.13 — 2026-12-12
 
+- Allow a Wire with two distinct vertices to close with a circular arc. Keep
+  the three-vertex requirement for a straight closing segment. FIX-003 target
+  checks are pending; existing installers do not contain this source change.
 - Accept supported elements in ordinary and nested groups for Move/Copy and
   attribute/layer operations, retaining spatial-container and dependency guards.
 - Display a native Draft layer RGB color in Change Attributes when no palette

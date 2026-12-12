@@ -2103,7 +2103,7 @@ def run():
         assert AF.getMode() == 'rect' and session.arc_frame is None
         equal([list(AF.getState()['origin'])], [[15, 5, 0]])
         wire_points(((5, 0, 0),))
-        assert not doc.Objects
+        geometry_objects(doc, 0)
         wire_button('unistation_finish_wire')
         obj, = geometry_objects(doc, 1)
         assert not AF.isActive() and gui._session is None
@@ -2112,7 +2112,51 @@ def run():
         assert len(edges) == 3 and len(arcs) == 1 and len(obj.Shape.Faces) == 0
         assert abs(arcs[0].Curve.Radius - 5) < 1e-6
         equal([list(arcs[0].Curve.Center)], [[10, 5, 0]])
-        return {"vertices": points(obj), "arc_radius": arcs[0].Curve.Radius}
+
+        # A line and a closing semicircle need only two distinct vertices.
+        wire_start()
+        wire_points(((0, 0, 0), (10, 0, 0)))
+        closing_session = gui._session
+        closing_backend = closing_session.backend
+        wire_button('unistation_close_contour')
+        assert gui._session is closing_session and len(closing_session.points) == 2
+        geometry_objects(doc, 1)
+        arc_button = closing_backend.panel.form.findChild(QtWidgets.QRadioButton, 'unistation_wire_arc')
+        QTest.mouseClick(arc_button, QtCore.Qt.LeftButton)
+        wire_points(((-5, 0, 0),))
+        assert AF.getMode() == 'polar'
+        equal([list(AF.getState()['origin'])], [[5, 0, 0]])
+        closing_session.move(App.Vector(0, 0, 0))
+        preview = [list(vertex) for vertex in closing_backend.coords.point.getValues()]
+        assert len(preview) > 4 and len(closing_session.points) == 2
+        equal(preview[:2], [[0, 0, 0], [10, 0, 0]])
+        equal([preview[-1]], [[0, 0, 0]])
+        assert any(abs(vertex[1]) > 4.9 for vertex in preview[2:-1])
+        geometry_objects(doc, 1)
+        wire_points(((5, 180, 0),))
+
+        original, closing = geometry_objects(doc, 2)
+        assert original is obj and gui._session is None and not AF.isActive()
+        assert AF.getMode() == 'rect'
+        assert closing.Shape.isValid() and closing.Shape.isClosed()
+        assert len(closing.Shape.Edges) == 2 and len(closing.Shape.Vertexes) == 2
+        assert not closing.Shape.Faces
+        closing_arcs = [edge for edge in closing.Shape.Edges if isinstance(edge.Curve, Part.Circle)]
+        assert len(closing_arcs) == 1
+        assert abs(closing_arcs[0].Curve.Radius - 5) < 1e-6
+        equal([list(closing_arcs[0].Curve.Center)], [[5, 0, 0]])
+        assert abs(closing.Shape.Length - (10 + 5 * math.pi)) < 1e-6
+        closing_name = closing.Name
+        doc.undo()
+        assert geometry_objects(doc, 1)[0] is obj
+        doc.redo()
+        restored = doc.getObject(closing_name)
+        assert len(geometry_objects(doc, 2)) == 2
+        assert restored.Shape.isValid() and restored.Shape.isClosed()
+        assert len(restored.Shape.Edges) == 2
+        return {"vertices": points(obj), "arc_radius": arcs[0].Curve.Radius,
+                "two_vertex_closure": {"edges": 2, "closed": True, "radius": 5,
+                                       "undo_redo": True}}
 
     def wire_open(doc):
         doc.UndoMode = 1

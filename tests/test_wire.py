@@ -32,6 +32,8 @@ class WireBackend(Backend):
         self.created.append((list(points), closed))
 
     def create_mixed_wire(self, points, arcs, closed):
+        if self.fail:
+            raise RuntimeError("injected failure")
         self.created.append((list(points), dict(arcs), closed))
 
 
@@ -240,6 +242,71 @@ class WireArcTests(unittest.TestCase):
         self.assertAlmostEqual(arcs[2].sweep, math.pi / 2)
         self.assertTrue(closed)
         self.assertEqual(self.axisflow.mode, 'rect')
+
+    def test_two_vertices_close_with_arc_preview_and_callback(self):
+        self.assertIs(self.session.point(Vector(5), True), PointResult.ACCEPTED)
+        self.session.move(Vector(0))
+
+        self.assertEqual(coordinates(self.backend.preview_points), [(0, 0, 0), (10, 0, 0)])
+        self.assertAlmostEqual(self.backend.preview_cursor.x, 0)
+        self.assertAlmostEqual(self.backend.preview_cursor.y, 0)
+        self.assertAlmostEqual(self.backend.active_arc.sweep, math.pi)
+        self.assertEqual(self.backend.created, [])
+        self.assertEqual(self.axisflow.mode, 'polar')
+
+        self.assertIs(self.session.point(Vector(0), True), PointResult.CREATED)
+
+        points, arcs, closed = self.backend.created[0]
+        self.assertEqual(coordinates(points), [(0, 0, 0), (10, 0, 0)])
+        self.assertEqual(set(arcs), {1})
+        self.assertAlmostEqual(arcs[1].frame.radius, 5)
+        self.assertAlmostEqual(arcs[1].sweep, math.pi)
+        self.assertTrue(closed)
+        self.assertTrue(self.session.closed)
+        self.assertEqual(self.axisflow.mode, 'rect')
+        self.assertEqual(self.axisflow.ends, 1)
+        self.assertIs(self.session.point(Vector(0), True), PointResult.CLOSED)
+        self.assertIs(self.session.finish(), PointResult.CLOSED)
+        self.assertEqual(len(self.backend.created), 1)
+
+    def test_two_vertices_close_with_explicit_arc_endpoint(self):
+        self.assertIs(self.session.submit_point(Vector(5)), PointResult.ACCEPTED)
+        events = list(self.axisflow.events)
+
+        self.assertIs(self.session.submit_point(Vector(0)), PointResult.CREATED)
+
+        points, arcs, closed = self.backend.created[0]
+        self.assertEqual(len(points), 2)
+        self.assertEqual(set(arcs), {1})
+        self.assertTrue(closed)
+        self.assertEqual(self.axisflow.events, events)
+        self.assertEqual(self.axisflow.mode, 'rect')
+        self.assertEqual(self.axisflow.ends, 1)
+        self.assertIs(self.session.submit_point(Vector(0)), PointResult.CLOSED)
+        self.assertEqual(len(self.backend.created), 1)
+
+    def test_two_vertices_close_button_still_rejects_straight_closure(self):
+        self.assertIs(self.session.close_contour(), PointResult.REJECTED)
+        self.assertEqual(self.backend.created, [])
+        self.assertFalse(self.session.closed)
+        self.assertEqual(self.session.last_error, 'A closed contour needs at least three points.')
+
+        self.session.point(Vector(5), True)
+        self.assertIs(self.session.point(Vector(0), True), PointResult.CREATED)
+
+    def test_two_vertex_closing_arc_failure_releases_session(self):
+        self.session.point(Vector(5), True)
+        self.backend.fail = True
+
+        self.assertIs(self.session.point(Vector(0), True), PointResult.FAILED)
+
+        self.assertEqual(self.backend.created, [])
+        self.assertIn('injected failure', self.session.last_error)
+        self.assertTrue(self.session.closed)
+        self.assertEqual(self.backend.closed, 1)
+        self.assertEqual(self.axisflow.mode, 'rect')
+        self.assertEqual(self.axisflow.ends, 1)
+        self.assertIs(self.session.finish(), PointResult.CLOSED)
 
 
 class WireResultTests(unittest.TestCase):
