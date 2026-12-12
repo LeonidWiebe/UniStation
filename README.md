@@ -1,5 +1,21 @@
 # UniStation
 
+## Working fixes after alpha.13
+
+FIX-002 supports eligible objects inside ordinary groups, including Draft Layer
+membership. Native RGB layer colors are shown in Change Attributes. These
+working-source fixes are not in the existing alpha.13 installer.
+[Targeted acceptance](docs/testing.md).
+
+## Local candidate alpha.13 — 8 December 2026
+
+The accepted post-audit working sources are included in this local build:
+native Draft Layer membership, return appearance settings, startup failure
+cleanup and rollback with Undo disabled. [Candidate notes](docs/release-v0.1.0-alpha.13.md) ·
+[Layer workflow](docs/layers-draft.md) · [Check](packaging/installer/USER-CHECK.md).
+Alpha.13 installer manual testing passed on 8 December in the recorded scope;
+full regression is not claimed. Alpha.12 remains the published release.
+
 [Русский](README.ru.md) · [Website](https://ustation.ru/en/)
 
 I am building UniStation for my own work with the help of AI tools and sharing
@@ -38,8 +54,8 @@ the range and arbitrary ABI combinations are not established.
 
 Line continuation passed 22/22 targeted Python tests and 2/2 Qt scenarios;
 Wire arcs passed 14/14 and 1/1. Both manual feature checks passed in their scope.
-The alpha.11 installer passed its manual check; the new alpha.12 EXE's own
-installation/installed-feature smoke remains pending. No fresh tests or GUI
+The alpha.11 installer passed its manual check; alpha.12 installation, shortcut
+launch, Line and Wire passed the user's check on 2 December 2026. No fresh tests or GUI
 runs were performed for publication. EXE is unsigned. [Testing](docs/testing.md).
 
 Full removal now selects both managed components and automatically sends backup
@@ -56,3 +72,5 @@ workbench; a future FreeCAD fork is possible.
 [Contributing](CONTRIBUTING.md). AxisFlow and old releases remain unchanged.
 UniStation: **GPL-3.0-only**. AxisFlow: **LGPL-2.1-or-later**.
 [LICENSE](LICENSE) · [Notices](THIRD_PARTY_NOTICES.md).
+
+[Development and source history](docs/development.md).

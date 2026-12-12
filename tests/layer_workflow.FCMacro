@@ -1,0 +1,500 @@
+"""Menu settings and Draft layer drag for the return-from-Draft scenario.
+
+Hidden FreeCAD GUI. The settings dialog is the real UniStation_Preferences
+command. Layer moves call the Draft view-provider drag handlers.
+"""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import time
+import traceback
+
+import FreeCAD as App
+import FreeCADGui as Gui
+from PySide import QtCore, QtWidgets
+
+
+run_dir = Path(os.environ["USTN_LAYER_WORKFLOW_RUN"]).resolve()
+module_dir = Path(os.environ["USTN_LAYER_WORKFLOW_MODULE"]).resolve()
+profile = run_dir / "profile"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(module_dir))
+
+LAYER_TITLES = ("Layers", "Слои")
+FIELD_TITLES = ("Return from Draft", "Возврат из Draft")
+AUTOMATIC_TITLES = (
+    "Restore appearance automatically", "Восстанавливать оформление автоматически")
+ASK_TITLES = (
+    "Ask when appearance differs", "Спрашивать при различии оформления")
+OWN_APPEARANCE = ((0, 180, 0), "Dotted", 3.0)
+DIALOG_TIMEOUT = 2.0
+
+report = {
+    "status": "failed",
+    "freecad_version": list(App.Version()),
+    "module_path": str(module_dir),
+    "drag_path": (
+        "Draft ViewProviderLayer.canDragObject, canDropObject, dragObject, "
+        "dropObject, then update_groups_after_drag_drop"
+    ),
+    "cases": [],
+}
+case = "isolated hidden GUI"
+doc = None
+
+
+def progress(event):
+    with (run_dir / "PROGRESS.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps({"case": case, "event": event}, ensure_ascii=False) + "\n")
+
+
+def passed():
+    report["cases"].append({"name": case, "status": "passed"})
+    progress("passed")
+
+
+def close_all():
+    global doc
+    doc = None
+    for name in list(App.listDocuments()):
+        App.closeDocument(name)
+
+
+def workbench_name():
+    active = Gui.activeWorkbench()
+    return active.name() if active is not None else ""
+
+
+def visible_dialog(object_name):
+    modal = QtWidgets.QApplication.activeModalWidget()
+    if isinstance(modal, QtWidgets.QDialog) and modal.objectName() == object_name and modal.isVisible():
+        return modal
+    for dialog in Gui.getMainWindow().findChildren(QtWidgets.QDialog, object_name):
+        if dialog.isVisible():
+            return dialog
+    return None
+
+
+def pump_until(predicate, message, timeout=DIALOG_TIMEOUT):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        found = predicate()
+        if found:
+            return found
+        QtWidgets.QApplication.processEvents()
+    raise AssertionError(message)
+
+
+def button_for(dialog, role):
+    box = dialog.findChild(QtWidgets.QDialogButtonBox)
+    if box is None:
+        raise AssertionError("The settings dialog has no button box")
+    for button in box.buttons():
+        if box.buttonRole(button) == role:
+            return button
+    raise AssertionError("The settings dialog has no button for the requested action")
+
+
+def recovery_combo(dialog):
+    tree = dialog.findChild(QtWidgets.QTreeWidget, "unistation_settings_categories")
+    if tree is None:
+        raise AssertionError("The settings dialog has no category list")
+    layers_item = None
+    for index in range(tree.topLevelItemCount()):
+        item = tree.topLevelItem(index)
+        if item.text(0) in LAYER_TITLES and int(item.data(0, QtCore.Qt.UserRole)) == 2:
+            layers_item = item
+            break
+    if layers_item is None:
+        raise AssertionError("The Layers category was not found in UniStation_Preferences")
+    tree.setCurrentItem(layers_item)
+    combo = dialog.findChild(QtWidgets.QComboBox, "unistation_appearance_recovery")
+    if combo is None:
+        raise AssertionError("The Return from Draft field was not found")
+    labels = [
+        label.text() for label in dialog.findChildren(QtWidgets.QLabel)
+        if label.buddy() is combo
+    ]
+    if not any(label in FIELD_TITLES for label in labels):
+        raise AssertionError("The Return from Draft label was not found: " + repr(labels))
+    pages = dialog.findChild(QtWidgets.QStackedWidget)
+    if pages is None or pages.currentIndex() != 2 or not combo.isVisibleTo(dialog):
+        raise AssertionError("The Layers page is not the visible settings page")
+    return combo
+
+
+def apply_combo(dialog, combo, mode, titles):
+    index = combo.findData(mode)
+    if index < 0:
+        raise AssertionError("The recovery field has no " + mode + " item")
+    combo.setCurrentIndex(index)
+    if combo.currentText() not in titles:
+        raise AssertionError("Unexpected recovery label: " + combo.currentText())
+    button_for(dialog, QtWidgets.QDialogButtonBox.ApplyRole).click()
+    if combo.currentData() != mode or preferences.appearance_recovery() != mode:
+        raise AssertionError("Apply did not store the selected recovery mode")
+
+
+def run_preferences(action):
+    """Drive the modal command after it is shown. A two-second timer closes it on failure."""
+    state = {"error": None, "done": False, "active": True, "scheduled": False}
+
+    def expire():
+        if not state["active"]:
+            return
+        if state["error"] is None:
+            state["error"] = AssertionError(
+                "UniStation_Preferences did not finish within 2 seconds")
+        progress("settings timeout")
+        dialog = visible_dialog("unistation_preferences")
+        modal = QtWidgets.QApplication.activeModalWidget()
+        if dialog is not None:
+            if isinstance(modal, QtWidgets.QMessageBox) and dialog.isAncestorOf(modal):
+                modal.reject()
+            dialog.reject()
+
+    def drive():
+        if not state["active"] or state["done"] or state["error"] is not None:
+            return
+        dialog = visible_dialog("unistation_preferences")
+        if dialog is None:
+            QtCore.QTimer.singleShot(10, drive)
+            return
+        try:
+            progress("settings dialog found")
+            action(dialog)
+            if state["error"] is not None:
+                return
+            button_for(dialog, QtWidgets.QDialogButtonBox.AcceptRole).click()
+            state["done"] = state["error"] is None
+        except Exception as exc:
+            if state["error"] is None:
+                state["error"] = exc
+            if dialog is not None:
+                dialog.reject()
+
+    class ShowOnce(QtCore.QObject):
+        def eventFilter(self, watched, event):
+            if (state["active"] and not state["scheduled"]
+                    and event.type() == QtCore.QEvent.Show
+                    and watched.objectName() == "unistation_preferences"):
+                state["scheduled"] = True
+                QtCore.QTimer.singleShot(0, drive)
+            return False
+
+    watcher = ShowOnce()
+    application = QtWidgets.QApplication.instance()
+    application.installEventFilter(watcher)
+    QtCore.QTimer.singleShot(int(DIALOG_TIMEOUT * 1000), expire)
+    try:
+        progress("opening settings")
+        Gui.runCommand("UniStation_Preferences")
+        progress("settings command returned")
+    finally:
+        state["active"] = False
+        application.removeEventFilter(watcher)
+    if state["error"] is not None:
+        raise state["error"]
+    if not state["done"] or visible_dialog("unistation_preferences") is not None:
+        raise AssertionError("UniStation_Preferences did not finish within 2 seconds")
+
+
+def appearance(obj):
+    view = obj.ViewObject
+    return (palette.displayed_rgb(obj), str(view.DrawStyle), float(view.LineWidth))
+
+
+def same_appearance(left, right):
+    return left[0] == right[0] and left[1] == right[1] and abs(left[2] - right[2]) <= 1e-6
+
+
+def members(layer):
+    return [member.Name for member in layer.Group]
+
+
+def drop_on_layer(child, layer):
+    """Initial placement: the line is not in a layer, so only the drop handler applies."""
+    view = layer.ViewObject
+    if not view.Proxy.canDropObject(child):
+        raise AssertionError("Draft refused the initial drop of " + child.Name)
+    view.Proxy.dropObject(view, child)
+
+
+def drag_to_layer(child, source, target):
+    """Move between real Draft layers with the drag-and-drop handlers."""
+    source_view = source.ViewObject
+    target_view = target.ViewObject
+    if not source_view.Proxy.canDragObject(child):
+        raise AssertionError("Draft refused to drag " + child.Name)
+    if not target_view.Proxy.canDropObject(child):
+        raise AssertionError("Draft refused to drop " + child.Name)
+    source_view.Proxy.dragObject(source_view, child)
+    target_view.Proxy.dropObject(target_view, child)
+    Gui.updateGui()
+
+
+def saved_tuple(obj):
+    saved = read_saved_appearance(obj)
+    width = None if saved.width is None else float(saved.width)
+    return (saved.color, saved.style, width)
+
+
+def enter_unistation():
+    Gui.activateWorkbench("UniStationWorkbench")
+    Gui.updateGui()
+
+
+def wait_recovery_dialog():
+    return pump_until(
+        lambda: visible_dialog("unistation_layer_recovery"),
+        "The UniStation appearance dialog did not appear within 2 seconds",
+    )
+
+
+def assert_no_recovery_dialog():
+    Gui.updateGui()
+    deadline = time.monotonic() + 0.5
+    while time.monotonic() < deadline:
+        if visible_dialog("unistation_layer_recovery") is not None:
+            raise AssertionError("An appearance dialog opened in automatic mode")
+        QtWidgets.QApplication.processEvents()
+
+
+def click_recovery(dialog, object_name):
+    button = dialog.findChild(QtWidgets.QPushButton, object_name)
+    if button is None:
+        raise AssertionError("The appearance dialog has no " + object_name)
+    button.click()
+    Gui.updateGui()
+    if visible_dialog("unistation_layer_recovery") is not None:
+        raise AssertionError("The appearance dialog stayed open after " + object_name)
+
+
+try:
+    assert App.GuiUp and App.ConfigGet("StartHidden") == "1"
+    assert not Gui.getMainWindow().isVisible()
+    assert tuple(App.Version()[:3]) == ("1", "1", "4"), App.Version()
+    assert Path(App.getUserAppDataDir()).resolve().is_relative_to(profile)
+    for key, filename in (("UserParameter", "user.cfg"), ("SystemParameter", "system.cfg")):
+        assert Path(App.ConfigGet(key)).resolve() == profile / filename, key
+
+    import Draft
+    import unistation.preferences_gui as preferences_gui
+    from unistation import attributes, levels, palette, preferences
+    from unistation.draft_layer_storage import (
+        SavedAppearance, draft_type, read_saved_appearance, write_saved_appearance,
+    )
+
+    report["preferences_gui"] = str(Path(preferences_gui.__file__).resolve())
+    assert Path(preferences_gui.__file__).resolve().is_relative_to(module_dir)
+    Gui.activateWorkbench("UniStationWorkbench")
+    Gui.updateGui()
+    assert workbench_name() == "UniStationWorkbench"
+    assert "UniStation_Preferences" in Gui.listCommands()
+    passed()
+
+    case = "the menu command applies both recovery modes"
+    mouse = preferences.right_button_action()
+    auto_select = preferences.auto_select_result()
+    assert preferences.appearance_recovery() == preferences.AUTOMATIC
+
+    def exercise_both(dialog):
+        combo = recovery_combo(dialog)
+        if combo.currentData() != preferences.AUTOMATIC or combo.currentText() not in AUTOMATIC_TITLES:
+            raise AssertionError("A new profile did not open on automatic recovery")
+        apply_combo(dialog, combo, preferences.ASK, ASK_TITLES)
+        apply_combo(dialog, combo, preferences.AUTOMATIC, AUTOMATIC_TITLES)
+
+    run_preferences(exercise_both)
+    assert preferences.appearance_recovery() == preferences.AUTOMATIC
+    assert preferences.right_button_action() == mouse
+    assert preferences.auto_select_result() == auto_select
+    passed()
+
+    case = "two lines keep own appearance and By Level before Draft"
+    doc = App.newDocument("LayerWorkflow")
+    doc.UndoMode = 1
+    source = Draft.make_layer("Alpha", line_color=(1, 0, 0), line_width=1.0, draw_style="Solid")
+    target = Draft.make_layer("Beta", line_color=(0, 0, 1), line_width=5.0, draw_style="Dashed")
+    own = Draft.make_line(App.Vector(0, 0, 0), App.Vector(20, 0, 0))
+    inherited = Draft.make_line(App.Vector(0, 10, 0), App.Vector(20, 10, 0))
+    assert draft_type(source) == "Layer" and draft_type(target) == "Layer"
+    assert levels.element_level_id(own) is None
+    assert levels.element_level_id(inherited) is None
+    for line in (own, inherited):
+        drop_on_layer(line, source)
+    Gui.updateGui()
+    doc.openTransaction("prepare appearance")
+    write_saved_appearance(own, SavedAppearance(*OWN_APPEARANCE))
+    own.ViewObject.LineColor = palette._line_color(OWN_APPEARANCE[0])
+    own.ViewObject.DrawStyle = OWN_APPEARANCE[1]
+    own.ViewObject.LineWidth = OWN_APPEARANCE[2]
+    attributes.set_element_level_sources(inherited, attributes.ALL_SOURCES)
+    doc.commitTransaction()
+    Gui.Selection.clearSelection(doc.Name)
+    Gui.updateGui()
+    source_view = appearance(source)
+    target_view = appearance(target)
+    own_saved = saved_tuple(own)
+    inherited_saved = saved_tuple(inherited)
+    assert same_appearance(appearance(own), OWN_APPEARANCE)
+    assert own_saved[0] == OWN_APPEARANCE[0] and own_saved[1] == OWN_APPEARANCE[1]
+    assert abs(own_saved[2] - OWN_APPEARANCE[2]) <= 1e-6
+    assert not same_appearance(OWN_APPEARANCE, source_view)
+    assert not same_appearance(OWN_APPEARANCE, target_view)
+    assert same_appearance(appearance(inherited), source_view)
+    assert attributes.element_level_sources(inherited) == attributes.ALL_SOURCES
+    own_name, inherited_name = own.Name, inherited.Name
+    source_name, target_name = source.Name, target.Name
+    assert set(members(source)) == {own_name, inherited_name}
+    assert members(target) == []
+    original = run_dir / "layer-workflow.FCStd"
+    copied = run_dir / "layer-workflow-copy.FCStd"
+    doc.saveAs(str(original))
+    shutil.copy2(original, copied)
+    original_hash = hashlib.sha256(original.read_bytes()).hexdigest()
+    App.closeDocument(doc.Name)
+    doc = App.openDocument(str(copied))
+    assert Path(doc.FileName).resolve() == copied
+    own = doc.getObject(own_name)
+    inherited = doc.getObject(inherited_name)
+    source = doc.getObject(source_name)
+    target = doc.getObject(target_name)
+    assert same_appearance(appearance(own), OWN_APPEARANCE)
+    assert saved_tuple(inherited) == inherited_saved
+    passed()
+
+    case = "Draft drag moves both lines and the reopened copy keeps the view"
+    assert workbench_name() == "UniStationWorkbench"
+    Gui.activateWorkbench("DraftWorkbench")
+    assert workbench_name() == "DraftWorkbench"
+    before_drag = appearance(own)
+    drag_to_layer(own, source, target)
+    drag_to_layer(inherited, source, target)
+    changed = appearance(own)
+    assert not same_appearance(changed, before_drag)
+    assert same_appearance(changed, appearance(target))
+    assert same_appearance(appearance(inherited), appearance(target))
+    assert saved_tuple(own) == own_saved
+    assert saved_tuple(inherited) == inherited_saved
+    assert members(source) == []
+    assert set(members(target)) == {own_name, inherited_name}
+    assert levels.element_level_id(own) == target_name
+    assert levels.element_level_id(inherited) == target_name
+    doc.save()
+    App.closeDocument(doc.Name)
+    assert workbench_name() == "DraftWorkbench"
+    doc = App.openDocument(str(copied))
+    if workbench_name() != "DraftWorkbench":
+        raise AssertionError("Opening the copy left Draft: " + workbench_name())
+    own = doc.getObject(own_name)
+    inherited = doc.getObject(inherited_name)
+    source = doc.getObject(source_name)
+    target = doc.getObject(target_name)
+    assert same_appearance(appearance(own), changed)
+    assert same_appearance(appearance(inherited), appearance(target))
+    assert saved_tuple(own) == own_saved
+    assert set(members(target)) == {own_name, inherited_name}
+    assert hashlib.sha256(original.read_bytes()).hexdigest() == original_hash
+    passed()
+
+    case = "automatic return restores own appearance without a dialog"
+    enter_unistation()
+    deadline = time.monotonic() + DIALOG_TIMEOUT
+    while time.monotonic() < deadline:
+        if visible_dialog("unistation_layer_recovery") is not None:
+            break
+        own = doc.getObject(own_name)
+        if same_appearance(appearance(own), OWN_APPEARANCE):
+            break
+        QtWidgets.QApplication.processEvents()
+    own = doc.getObject(own_name)
+    inherited = doc.getObject(inherited_name)
+    source = doc.getObject(source_name)
+    target = doc.getObject(target_name)
+    assert same_appearance(appearance(own), OWN_APPEARANCE)
+    assert same_appearance(appearance(inherited), appearance(target))
+    assert saved_tuple(own) == own_saved
+    assert saved_tuple(inherited) == inherited_saved
+    assert members(source) == []
+    assert set(members(target)) == {own_name, inherited_name}
+    assert_no_recovery_dialog()
+    passed()
+
+    case = "Keep Draft appearance leaves the reserve and both layers"
+    def choose_ask(dialog):
+        combo = recovery_combo(dialog)
+        if combo.currentData() != preferences.AUTOMATIC:
+            raise AssertionError("The menu did not show the stored automatic mode")
+        apply_combo(dialog, combo, preferences.ASK, ASK_TITLES)
+
+    run_preferences(choose_ask)
+    assert preferences.appearance_recovery() == preferences.ASK
+    Gui.activateWorkbench("DraftWorkbench")
+    drag_to_layer(own, target, source)
+    returned = appearance(own)
+    assert same_appearance(returned, appearance(source))
+    assert not same_appearance(returned, OWN_APPEARANCE)
+    assert members(source) == [own_name]
+    assert members(target) == [inherited_name]
+    doc.save()
+    enter_unistation()
+    choice = wait_recovery_dialog()
+    assert choice.objectName() == "unistation_layer_recovery"
+    groups = (members(source), members(target))
+    click_recovery(choice, "unistation_keep_draft_appearance")
+    own = doc.getObject(own_name)
+    inherited = doc.getObject(inherited_name)
+    source = doc.getObject(source_name)
+    target = doc.getObject(target_name)
+    assert same_appearance(appearance(own), returned)
+    assert same_appearance(appearance(inherited), appearance(target))
+    assert saved_tuple(own) == own_saved
+    assert saved_tuple(inherited) == inherited_saved
+    assert (members(source), members(target)) == groups
+    passed()
+
+    case = "the next entry restores both lines and keeps their layers"
+    Gui.activateWorkbench("DraftWorkbench")
+    enter_unistation()
+    choice = wait_recovery_dialog()
+    groups = (members(doc.getObject(source_name)), members(doc.getObject(target_name)))
+    click_recovery(choice, "unistation_restore_appearance")
+    own = doc.getObject(own_name)
+    inherited = doc.getObject(inherited_name)
+    source = doc.getObject(source_name)
+    target = doc.getObject(target_name)
+    assert same_appearance(appearance(own), OWN_APPEARANCE)
+    assert same_appearance(appearance(inherited), appearance(target))
+    assert saved_tuple(own) == own_saved
+    assert saved_tuple(inherited) == inherited_saved
+    assert attributes.element_level_sources(inherited) == attributes.ALL_SOURCES
+    assert (members(source), members(target)) == groups
+    assert levels.element_level_id(own) == source_name
+    assert levels.element_level_id(inherited) == target_name
+    assert hashlib.sha256(original.read_bytes()).hexdigest() == original_hash
+    passed()
+
+    report["status"] = "passed"
+    report["files"] = {
+        "original": str(original),
+        "copy": str(copied),
+        "original_sha256": original_hash,
+    }
+except Exception:
+    report["cases"].append({
+        "name": case, "status": "failed", "error": traceback.format_exc(),
+    })
+    traceback.print_exc()
+finally:
+    close_all()
+    with (run_dir / "RESULT.json").open("x", encoding="utf-8") as result:
+        json.dump(report, result, indent=2, ensure_ascii=False)
+        result.write("\n")
+
+print("UniStation layer workflow: " + report["status"], flush=True)
+sys.exit(0 if report["status"] == "passed" else 1)

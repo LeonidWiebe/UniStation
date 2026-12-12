@@ -2092,6 +2092,86 @@ Available before or during drawing commands.</source>
       <source>”: </source>
       <translation>»: </translation>
     </message>
+    <message>
+      <location filename="../layer_recovery.py" line="93" />
+      <source>An element belongs to a missing Draft layer.</source>
+      <translation>Элемент принадлежит отсутствующему слою Draft.</translation>
+    </message>
+    <message>
+      <location filename="../preferences_gui.py" line="104" />
+      <source>Ask when appearance differs</source>
+      <translation>Спрашивать при различии оформления</translation>
+    </message>
+    <message>
+      <location filename="../layer_recovery_gui.py" line="24" />
+      <source>Draft changed {0} appearance values on UniStation elements.</source>
+      <translation>Draft изменил оформление элементов UniStation: {0}.</translation>
+    </message>
+    <message>
+      <location filename="../layer_recovery_gui.py" line="32" />
+      <source>Keep Draft appearance</source>
+      <translation>Оставить оформление Draft</translation>
+    </message>
+    <message>
+      <location filename="../preferences_gui.py" line="95" />
+      <source>Layers</source>
+      <translation>Слои</translation>
+    </message>
+    <message>
+      <location filename="../layer_recovery_gui.py" line="29" />
+      <source>Restore UniStation</source>
+      <translation>Восстановить UniStation</translation>
+    </message>
+    <message>
+      <location filename="../preferences_gui.py" line="137" />
+      <source>Restore appearance automatically</source>
+      <translation>Восстанавливать оформление автоматически</translation>
+    </message>
+    <message>
+      <location filename="../preferences_gui.py" line="102" />
+      <source>Return from Draft</source>
+      <translation>Возврат из Draft</translation>
+    </message>
+    <message>
+      <location filename="../layer_recovery.py" line="86" />
+      <source>The document has more than one default level.</source>
+      <translation>В документе больше одного слоя по умолчанию.</translation>
+    </message>
+    <message>
+      <location filename="../layer_recovery.py" line="118" />
+      <source>The element is no longer available for appearance recovery.</source>
+      <translation>Элемент больше недоступен для восстановления оформления.</translation>
+    </message>
+    <message>
+      <location filename="../layer_recovery.py" line="278" />
+      <source>The element view cannot store the restored appearance.</source>
+      <translation>Вид элемента не может сохранить восстановленное оформление.</translation>
+    </message>
+    <message>
+      <location filename="../layer_recovery.py" line="251" />
+      <source>UniStation appearance index is outside the current table.</source>
+      <translation>Индекс оформления UniStation вне текущей таблицы.</translation>
+    </message>
+    <message>
+      <location filename="../layer_recovery_gui.py" line="23" />
+      <source>UniStation appearance</source>
+      <translation>Оформление UniStation</translation>
+    </message>
+    <message>
+      <location filename="../layer_recovery_gui.py" line="186" />
+      <source>UniStation could not restore appearance: {0}</source>
+      <translation>UniStation не восстановил оформление: {0}</translation>
+    </message>
+    <message>
+      <location filename="../layer_recovery.py" line="116" />
+      <source>UniStation: restore appearance</source>
+      <translation>UniStation: восстановить оформление</translation>
+    </message>
+    <message>
+      <location filename="../preferences_gui.py" line="107" />
+      <source>When UniStation is activated, saved appearance and By Level values are applied from the current Draft layer. Asking shows one choice for each document entry.</source>
+      <translation>При включении UniStation сохранённое оформление и значения «По слою» берутся из текущего слоя Draft. В режиме вопроса один выбор на каждый вход в документ.</translation>
+    </message>
   </context>
   <context>
     <name>UniStation_ActiveColor</name>
@@ -2370,8 +2450,8 @@ Available before or during drawing commands.</source>
     <name>UniStation_Preferences</name>
     <message>
       <location filename="../preferences_gui.py" line="140" />
-      <source>Configure UniStation mouse and operation settings</source>
-      <translation>Настроить мышь и операции UniStation</translation>
+      <source>Configure UniStation mouse, operation and layer settings</source>
+      <translation>Настроить мышь, операции и слои UniStation</translation>
     </message>
     <message>
       <location filename="../preferences_gui.py" line="139" />

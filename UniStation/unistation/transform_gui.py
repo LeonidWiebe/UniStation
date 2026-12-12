@@ -4,12 +4,72 @@ from unistation.i18n import tr
 import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore
-from unistation.gui import Backend
+from unistation.gui import (
+    Backend, abort_failed_operation, remove_created_objects, restore_placements,
+)
 from unistation.level_visibility import copy_view_state, is_frozen, prepare_view_change
 
 
 def _frozen_level_error(obj):
     return tr('The level of {} is frozen. Thaw the level to select its elements.').format(obj.Label)
+
+
+def _plain_group_parent(parent, child):
+    """True when parent is an ordinary folder that actually lists child.
+
+    App::Part and PartDesign::Body are spatial containers: they are not
+    App::DocumentObjectGroup, and they carry App::GeoFeatureGroupExtension.
+    A property named Group, a label, or the first InList entry is not enough.
+    """
+    try:
+        if not parent.isDerivedFrom("App::DocumentObjectGroup"):
+            return False
+        if parent.hasExtension("App::GeoFeatureGroupExtension"):
+            return False
+        if not parent.hasExtension("App::GroupExtension"):
+            return False
+        if parent.getTypeIdOfProperty("Group") != "App::PropertyLinkList":
+            return False
+        child_name = child.Name
+        return any(getattr(member, "Name", None) == child_name for member in parent.Group)
+    except (AttributeError, RuntimeError, TypeError, ReferenceError):
+        return False
+
+
+def _in_spatial_container(obj):
+    """True when obj or one of its ordinary folders sits in a Part or Body."""
+    if obj.getParentGeoFeatureGroup() is not None:
+        return True
+    seen = set()
+    pending = [obj]
+    while pending:
+        current = pending.pop()
+        for parent in tuple(current.InList):
+            if not _plain_group_parent(parent, current):
+                continue
+            name = parent.Name
+            if name in seen:
+                continue
+            seen.add(name)
+            if parent.getParentGeoFeatureGroup() is not None:
+                return True
+            pending.append(parent)
+    return False
+
+
+def _blocked_dependency(obj):
+    """True for a real link. Membership in an ordinary folder is not one.
+
+    Draft Layer.Group is a hidden link and does not appear in InList.
+    OutList, expressions and attachments stay blocking.
+    """
+    if _in_spatial_container(obj):
+        return True
+    for parent in tuple(obj.InList):
+        if not _plain_group_parent(parent, obj):
+            return True
+    return (bool(obj.OutList) or bool(getattr(obj, "ExpressionEngine", []))
+            or str(getattr(obj, "MapMode", "Deactivated")) != "Deactivated")
 
 
 def whole_object_error(obj):
@@ -22,8 +82,7 @@ def whole_object_error(obj):
     if (not hasattr(obj, "Shape") or not hasattr(obj, "Placement")
             or (get_type(obj) not in ("Wire", "Circle") and obj.TypeId != "Part::Feature")):
         return tr('Supported: independent Draft wires/circles/arcs and simple Part features')
-    if (obj.InList or obj.OutList or getattr(obj, "ExpressionEngine", [])
-            or str(getattr(obj, "MapMode", "Deactivated")) != "Deactivated"):
+    if _blocked_dependency(obj):
         return tr('Attached, nested or dependent objects are not supported yet: ') + obj.Label
     if obj.Shape.isNull() or not obj.Shape.isValid():
         return tr('Invalid shape: ') + obj.Label
@@ -49,7 +108,9 @@ def selected_objects(empty_message=None):
 def transform_levels(document, objects, copy):
     """Check a Move, or return a new destination for each locked Copy source."""
     from unistation.attributes import placement_level_id
-    from unistation.levels import available_levels, level_for_element, require_editable_elements
+    from unistation.levels import (
+        available_levels, level_for_element, membership, require_editable_elements,
+    )
 
     by_id = {level.identifier: level for level in available_levels(document)}
     if not copy:
@@ -57,7 +118,8 @@ def transform_levels(document, objects, copy):
         return ()
     if not any(level.locked for level in by_id.values()):
         return (None,) * len(objects)
-    sources = [level_for_element(obj, by_id) for obj in objects]
+    snapshot = membership(document)
+    sources = [level_for_element(obj, by_id, snapshot) for obj in objects]
     locked = [level is not None and level.locked for level in sources]
     destination = by_id[placement_level_id(document)] if any(locked) else None
     return tuple(destination if redirect else None for redirect in locked)
@@ -101,9 +163,7 @@ class TransformBackend(Backend):
             return False
         try:
             return all(self.doc.getObject(name) is obj and obj.Placement == placement
-                       and obj.Shape.isEqual(shape) and not obj.InList and not obj.OutList
-                       and not getattr(obj, "ExpressionEngine", [])
-                       and str(getattr(obj, "MapMode", "Deactivated")) == "Deactivated"
+                       and obj.Shape.isEqual(shape) and not _blocked_dependency(obj)
                        for name, obj, placement, shape in self.snapshot)
         except (RuntimeError, AttributeError):
             return False
@@ -129,16 +189,22 @@ class TransformBackend(Backend):
         from unistation.attributes import (
             element_level_sources, level_appearance_changes, set_element_level_sources,
         )
-        from unistation.levels import element_level_id, set_element_level
+        from unistation.levels import capture_element, element_level_id, finish_membership, membership
         if not self.alive():
             raise RuntimeError(tr('The selected objects or document changed'))
         for obj in self.objects:
             if is_frozen(obj):
                 raise RuntimeError(_frozen_level_error(obj))
         destinations = transform_levels(self.doc, self.objects, copy)
-        bindings = [(element_level_id(obj), element_level_sources(obj)) for obj in self.objects] if copy else ()
-        # Abort does not remove new objects when FreeCAD Undo is disabled.
-        existing = {obj.Name for obj in self.doc.Objects} if copy and not self.doc.UndoMode else None
+        # The source view is the backup. Draft.move can already show the layer.
+        snapshot = membership(self.doc) if copy else None
+        captures = [capture_element(obj) for obj in self.objects] if copy else ()
+        bindings = [(element_level_id(obj, snapshot), element_level_sources(obj))
+                    for obj in self.objects] if copy else ()
+        # With Undo off, Copy removes additions and Move restores the placements
+        # already stored for the preview.
+        undo_disabled = not self.doc.UndoMode
+        existing = {obj.Name for obj in self.doc.Objects} if copy and undo_disabled else None
         self.doc.openTransaction(tr('UniStation Copy') if copy else tr('UniStation Move'))
         try:
             result = Draft.move(self.objects, delta, copy=copy)
@@ -150,13 +216,12 @@ class TransformBackend(Backend):
                 if obj.Shape.isNull() or not obj.Shape.isValid():
                     raise RuntimeError(tr('Draft.move produced invalid geometry'))
             inherited = []
-            for obj, source, (identifier, sources), destination in zip(
-                    result, self.objects, bindings, destinations):
+            for obj, source, capture, (identifier, sources), destination in zip(
+                    result, self.objects, captures, bindings, destinations):
                 if destination is not None:
                     identifier = destination.identifier
-                if identifier:
-                    set_element_level(obj, identifier)
                 set_element_level_sources(obj, sources)
+                finish_membership(self.doc, obj, identifier, capture, sources)
                 copy_view_state(source, obj)
                 if destination is not None:
                     view_change = prepare_view_change(obj, available=True, frozen=False)
@@ -168,11 +233,11 @@ class TransformBackend(Backend):
                 change.apply()
             self.doc.commitTransaction()
         except Exception:
-            self.doc.abortTransaction()
+            abort_failed_operation(self.doc)
             if existing is not None:
-                for obj in reversed(self.doc.Objects):
-                    if obj.Name not in existing:
-                        self.doc.removeObject(obj.Name)
+                remove_created_objects(self.doc, existing)
+            elif undo_disabled:
+                restore_placements(self.doc, self.snapshot)
             raise
         from unistation.operation_selection import finish
         finish(self.doc, result)

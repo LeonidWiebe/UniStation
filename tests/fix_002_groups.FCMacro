@@ -1,0 +1,842 @@
+"""FIX-002 group membership through real UniStation commands.
+
+Ordinary FreeCAD window. Move, Copy, Change Attributes and Assign Level use the
+registered commands. The shared predicate is used only to explain a refusal
+that the command also reports.
+"""
+
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import sys
+import time
+import traceback
+from unittest.mock import patch
+
+import FreeCAD as App
+import FreeCADGui as Gui
+from PySide import QtCore, QtWidgets
+try:
+    from PySide6.QtTest import QTest
+except ImportError:
+    from PySide2.QtTest import QTest
+
+
+run_dir = Path(os.environ["USTN_FIX_002_RUN"]).resolve()
+module_dir = Path(os.environ["USTN_FIX_002_MODULE"]).resolve()
+profile = run_dir / "profile"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(module_dir))
+
+DELTA = App.Vector(5, 0, 0)
+OWN = ((0, 180, 0), "Dotted", 3.0)
+DIALOG_TIMEOUT = 2.0
+
+report = {
+    "status": "failed",
+    "freecad_version": list(App.Version()),
+    "module_path": str(module_dir),
+    "cases": [],
+}
+doc = None
+AF = None
+widget_refs = []
+
+
+def progress(entry):
+    with (run_dir / "PROGRESS.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def record_case(name, status, error=None):
+    entry = {"name": name, "status": status}
+    if error is not None:
+        entry["error"] = error
+    report["cases"].append(entry)
+    progress(entry)
+
+
+def close_all():
+    global doc
+    try:
+        from unistation import gui
+        gui.cancel()
+    except Exception:
+        pass
+    try:
+        Gui.Control.closeDialog()
+    except Exception:
+        pass
+    if AF is not None:
+        try:
+            if AF.isActive():
+                AF.endSession()
+        except Exception:
+            pass
+    doc = None
+    for name in list(App.listDocuments()):
+        App.closeDocument(name)
+
+
+def require_view(document):
+    """Wait until this document is active and its 3D view can be used."""
+    created = False
+    reason = "GUI document is missing"
+    for attempt in range(41):
+        Gui.updateGui()
+        gui_document = None
+        try:
+            gui_document = Gui.getDocument(document.Name)
+        except Exception as exc:
+            reason = "GUI document is missing: " + type(exc).__name__ + ": " + str(exc)
+        if gui_document is None and not reason.startswith("GUI document is missing"):
+            reason = "GUI document is missing"
+        active = Gui.activeDocument()
+        if gui_document is not None and active is not gui_document:
+            active_document = getattr(active, "Document", None)
+            reason = "GUI document is not active; active document is " + repr(
+                None if active_document is None else active_document.Name)
+            App.setActiveDocument(document.Name)
+        elif gui_document is not None:
+            view = gui_document.activeView()
+            if view is None and not created:
+                gui_document.createView("Gui::View3DInventor")
+                created = True
+                App.setActiveDocument(document.Name)
+                reason = "3D view is missing"
+            elif view is None:
+                reason = "3D view is missing"
+            else:
+                try:
+                    view.viewTop()
+                except Exception as exc:
+                    raise AssertionError(
+                        document.Name + ": 3D view is active but viewTop failed: "
+                        + type(exc).__name__ + ": " + str(exc)) from exc
+                return view
+        if attempt == 40:
+            break
+        QTest.qWait(50)
+    raise AssertionError(document.Name + ": " + reason)
+
+
+def fresh(name):
+    global doc
+    close_all()
+    doc = App.newDocument(name)
+    doc.UndoMode = 1
+    Gui.updateGui()
+    require_view(doc)
+    return doc
+
+
+def wait():
+    QTest.qWait(100)
+
+
+def panel():
+    top_levels = QtWidgets.QApplication.topLevelWidgets()
+    widget_refs.extend(top_levels)
+    candidates = [
+        widget for widget in top_levels
+        if len(widget.findChildren(QtWidgets.QLineEdit)) == 3
+        and any(label.text() == "AxisFlow" for label in widget.findChildren(QtWidgets.QLabel))
+    ]
+    assert len(candidates) == 1, repr([
+        (widget.metaObject().className(), widget.windowTitle()) for widget in top_levels])
+    return candidates[0]
+
+
+def fields():
+    return panel().findChildren(QtWidgets.QLineEdit)
+
+
+def enter(values):
+    panel().activateWindow()
+    wait()
+    for edit, value in zip(fields(), values):
+        edit.setFocus()
+        assert QtWidgets.QApplication.focusWidget() is edit, "AxisFlow field did not receive focus"
+        edit.selectAll()
+        QTest.keyClicks(edit, str(value))
+    wait()
+
+
+def action(name):
+    keys = AF.getSettings()["hotkeys"][name]
+    assert keys, "Unbound action: " + name
+    chord = keys[0] if isinstance(keys[0], list) else [keys[0]]
+    for key in chord:
+        QTest.keyClick(fields()[0], QtCore.Qt.Key(key))
+    wait()
+
+
+def frame(world):
+    button = panel().findChildren(QtWidgets.QPushButton)[0]
+    world_label = QtCore.QCoreApplication.translate("AxisFlowGui::AxisFlowPanel", "World")
+    if (button.text() == world_label) != world:
+        QTest.mouseClick(button, QtCore.Qt.LeftButton)
+    wait()
+
+
+def select(*objects):
+    Gui.Selection.clearSelection(doc.Name)
+    for obj in objects:
+        Gui.Selection.addSelection(doc.Name, obj.Name)
+    Gui.updateGui()
+
+
+def geometry(document):
+    return [obj for obj in document.Objects if obj.isDerivedFrom("Part::Feature")]
+
+
+def names(objects):
+    return [obj.Name for obj in objects]
+
+
+def same_vector(left, right):
+    return (abs(left.x - right.x) <= 1e-6 and abs(left.y - right.y) <= 1e-6
+            and abs(left.z - right.z) <= 1e-6)
+
+
+def appearance(obj):
+    view = obj.ViewObject
+    return (palette.displayed_rgb(obj), str(view.DrawStyle), float(view.LineWidth))
+
+
+def same_appearance(left, right):
+    return left[0] == right[0] and left[1] == right[1] and abs(left[2] - right[2]) <= 1e-6
+
+
+def member_names(container):
+    return [member.Name for member in container.Group]
+
+
+def plain_group_names(obj):
+    found = []
+    for parent in obj.InList:
+        if not parent.isDerivedFrom("App::DocumentObjectGroup"):
+            continue
+        if parent.hasExtension("App::GeoFeatureGroupExtension"):
+            continue
+        if obj.Name in member_names(parent):
+            found.append(parent.Name)
+    return found
+
+
+def line(y):
+    return Draft.make_line(App.Vector(0, y, 0), App.Vector(20, y, 0))
+
+
+def folder(name):
+    return doc.addObject("App::DocumentObjectGroup", name)
+
+
+def run_transform(copy, *objects):
+    select(*objects)
+    Gui.runCommand("UniStation_Copy" if copy else "UniStation_Move")
+    assert gui._session is not None and AF.isActive(), "Transform did not start"
+    AF.setMode("rect")
+    frame(True)
+    enter((0, 0, 0))
+    action("ConfirmPoint")
+    enter((DELTA.x, DELTA.y, DELTA.z))
+    action("ConfirmPoint")
+    assert gui._session is None and not AF.isActive()
+
+
+def status_text():
+    return Gui.getMainWindow().statusBar().currentMessage()
+
+
+def refuse_move(obj):
+    """The command must reject this supported shape for its real relationship."""
+    doc.recompute()
+    assert not obj.Shape.isNull()
+    if obj.TypeId == "Part::Feature":
+        assert obj.Shape.isValid()
+    else:
+        assert get_type(obj) == "Wire" and obj.Shape.isValid()
+    reason = whole_object_error(obj)
+    assert reason is not None and obj.Label in reason, reason
+    assert "Supported:" not in reason and "Invalid shape" not in reason, reason
+    before_names = names(geometry(doc))
+    before = App.Placement(obj.Placement)
+    select(obj)
+    Gui.runCommand("UniStation_Move")
+    message = status_text()
+    assert obj.Label in message, message
+    assert "Supported:" not in message and "Invalid shape" not in message, message
+    assert gui._session is None and not AF.isActive()
+    assert names(geometry(doc)) == before_names
+    assert same_vector(obj.Placement.Base, before.Base)
+
+
+def run_dialog_command(command, layer_label=None):
+    """Drive the expected level chooser and fail on warnings in this command."""
+    deadline = time.monotonic() + DIALOG_TIMEOUT
+    selected = False
+    error = None
+    timer = QtCore.QTimer()
+
+    def handle_modal():
+        nonlocal selected, error
+        modal = QtWidgets.QApplication.activeModalWidget()
+        if modal is None or not modal.isVisible():
+            return
+        try:
+            if isinstance(modal, QtWidgets.QMessageBox):
+                raise AssertionError(f"{command}: {modal.windowTitle()} — {modal.text()}")
+            if time.monotonic() >= deadline:
+                raise AssertionError(f"{command}: modal dialog timed out")
+            if (layer_label is None or selected
+                    or not isinstance(modal, QtWidgets.QInputDialog)):
+                raise AssertionError(f"{command}: unexpected modal dialog {modal.windowTitle()}")
+            combo = modal.findChild(QtWidgets.QComboBox)
+            if combo is None:
+                raise AssertionError(f"{command}: the dialog has no layer list")
+            index = combo.findText(layer_label)
+            if index < 0:
+                raise AssertionError(f"{command}: layer {layer_label} was not offered")
+            combo.setCurrentIndex(index)
+            selected = True
+            modal.accept()
+        except Exception as exc:
+            if error is None:
+                error = exc
+            modal.close()
+
+    timer.timeout.connect(handle_modal)
+    timer.start(25)
+    try:
+        Gui.runCommand(command)
+    finally:
+        timer.stop()
+    if error is not None:
+        raise error
+    if layer_label is not None and not selected:
+        raise AssertionError(f"{command}: the level chooser did not select {layer_label}")
+
+
+def paint_own(obj):
+    write_saved_appearance(obj, SavedAppearance(*OWN))
+    view = obj.ViewObject
+    view.LineColor = palette._line_color(OWN[0])
+    view.DrawStyle = OWN[1]
+    view.LineWidth = OWN[2]
+
+ENVIRONMENT = "isolated visible GUI"
+LIVE = "a new incoming link after Move or Copy starts leaves the document unchanged"
+
+def prepare_environment():
+    global AF, Draft, get_type, attributes, change_attributes_gui, gui, levels, palette
+    global transform_gui, SavedAppearance, read_saved_appearance, write_saved_appearance
+    global AttributePatch, whole_object_error
+    assert App.GuiUp and Gui.getMainWindow().isVisible()
+    assert tuple(App.Version()[:3]) == ("1", "1", "4"), App.Version()
+    assert Path(App.getUserAppDataDir()).resolve().is_relative_to(profile)
+    for key, filename in (("UserParameter", "user.cfg"), ("SystemParameter", "system.cfg")):
+        assert Path(App.ConfigGet(key)).resolve() == profile / filename, key
+
+    Gui.activateWorkbench("DraftWorkbench")
+    assert Gui.activateWorkbench("UniStationWorkbench")
+    Gui.updateGui()
+    import AxisFlow as axisflow
+    import Draft
+    from draftutils.utils import get_type
+    from unistation import attributes, change_attributes_gui, gui, levels, palette
+    import unistation.transform_gui as transform_gui
+    from unistation.draft_layer_storage import (
+        SavedAppearance, read_saved_appearance, write_saved_appearance,
+    )
+    from unistation.element_attributes import AttributePatch
+    from unistation.transform_gui import whole_object_error
+
+    AF = axisflow
+    axisflow_path = Path(AF.__file__).resolve()
+    assert axisflow_path.is_relative_to(profile / "Mod" / "AxisFlow"), axisflow_path
+    report["axisflow_binary"] = str(axisflow_path)
+    report["transform_gui"] = str(Path(transform_gui.__file__).resolve())
+    assert Path(transform_gui.__file__).resolve().is_relative_to(module_dir)
+    AF.setSetting("smartNegativeDirection", False)
+    AF.setSetting("focusAdvanceOnMove", False)
+    AF.setSetting("compassFollowDirection", 0)
+    AF.setSetting("useSnapping", False)
+    AF.setSetting("useAxesIndexing", False)
+    AF.setSetting("useDistanceIndexing", False)
+    assert "UniStation_Move" in Gui.listCommands()
+    assert "UniStation_Copy" in Gui.listCommands()
+    assert "UniStation_ChangeAttributes" in Gui.listCommands()
+    assert "UniStation_AssignLevel" in Gui.listCommands()
+
+
+def scenario_membership():
+    fresh("AllowedMembership")
+    root = line(0)
+    plain = line(10)
+    nested = line(20)
+    layered = line(30)
+    both = line(40)
+    outer = folder("Outer")
+    inner = folder("Inner")
+    plain_folder = folder("Plain")
+    both_folder = folder("BothFolder")
+    outer.addObject(inner)
+    plain_folder.addObject(plain)
+    inner.addObject(nested)
+    both_folder.addObject(both)
+    layer = Draft.make_layer("Blue", line_color=(0, 0, 1), line_width=5.0, draw_style="Dashed")
+    layer.Proxy.addObject(layer, layered)
+    layer.Proxy.addObject(layer, both)
+    doc.recompute()
+    assert get_type(root) == "Wire"
+    assert whole_object_error(root) is None and plain_group_names(root) == []
+    assert plain.Name in member_names(plain_folder) and whole_object_error(plain) is None
+    assert nested.Name in member_names(inner) and inner.Name in member_names(outer)
+    assert nested.getParentGeoFeatureGroup() is None and whole_object_error(nested) is None
+    assert levels.element_level_id(layered) == layer.Name and plain_group_names(layered) == []
+    assert whole_object_error(layered) is None
+    assert both.Name in member_names(both_folder)
+    assert levels.element_level_id(both) == layer.Name and whole_object_error(both) is None
+
+
+def scenario_move():
+    fresh("MoveGroups")
+    simple = line(0)
+    buried = line(15)
+    simple_folder = folder("Simple")
+    nest_outer = folder("NestOuter")
+    nest_inner = folder("NestInner")
+    simple_folder.addObject(simple)
+    nest_outer.addObject(nest_inner)
+    nest_inner.addObject(buried)
+    move_layer = Draft.make_layer("MoveLayer", line_color=(1, 0, 0), line_width=1.0, draw_style="Solid")
+    move_layer.Proxy.addObject(move_layer, buried)
+    doc.recompute()
+    simple_place = App.Placement(simple.Placement)
+    buried_place = App.Placement(buried.Placement)
+    buried_look = appearance(buried)
+    run_transform(False, simple, buried)
+    simple = doc.getObject(simple.Name)
+    buried = doc.getObject(buried.Name)
+    assert same_vector(simple.Placement.Base, simple_place.Base + DELTA)
+    assert same_vector(buried.Placement.Base, buried_place.Base + DELTA)
+    assert member_names(simple_folder) == [simple.Name]
+    assert member_names(nest_inner) == [buried.Name]
+    assert member_names(nest_outer) == [nest_inner.Name]
+    assert levels.element_level_id(buried) == move_layer.Name
+    assert buried.Name in member_names(move_layer)
+    assert same_appearance(appearance(buried), buried_look)
+    assert len(geometry(doc)) == 2
+
+
+def scenario_copy():
+    fresh("CopyGroups")
+    only_group = line(0)
+    owned = line(12)
+    inherited = line(24)
+    only_folder = folder("OnlyFolder")
+    shared = folder("Shared")
+    only_folder.addObject(only_group)
+    shared.addObject(owned)
+    shared.addObject(inherited)
+    copy_layer = Draft.make_layer(
+        "Contrast", line_color=(0, 0, 1), line_width=5.0, draw_style="Dashed")
+    copy_layer.Proxy.addObject(copy_layer, owned)
+    copy_layer.Proxy.addObject(copy_layer, inherited)
+    doc.openTransaction("appearance")
+    paint_own(only_group)
+    paint_own(owned)
+    attributes.set_element_level_sources(inherited, attributes.ALL_SOURCES)
+    doc.commitTransaction()
+    doc.recompute()
+    layer_look = appearance(copy_layer)
+    assert same_appearance(appearance(only_group), OWN)
+    assert same_appearance(appearance(owned), OWN)
+    assert not same_appearance(appearance(owned), layer_look)
+    assert same_appearance(appearance(inherited), layer_look)
+    assert attributes.element_level_sources(inherited) == attributes.ALL_SOURCES
+    before = {obj.Name: App.Placement(obj.Placement) for obj in (only_group, owned, inherited)}
+    before_names = set(names(geometry(doc)))
+    run_transform(True, only_group, owned, inherited)
+    copies = [obj for obj in geometry(doc) if obj.Name not in before_names]
+    assert len(copies) == 3, names(copies)
+    by_role = {}
+    for obj in copies:
+        assert plain_group_names(obj) == [], plain_group_names(obj)
+        level_id = levels.element_level_id(obj)
+        look = appearance(obj)
+        if level_id is None and same_appearance(look, OWN):
+            by_role["group"] = obj
+        elif level_id == copy_layer.Name and same_appearance(look, OWN):
+            by_role["own"] = obj
+        elif level_id == copy_layer.Name and same_appearance(look, layer_look):
+            by_role["bylevel"] = obj
+    assert set(by_role) == {"group", "own", "bylevel"}, {
+        obj.Name: (levels.element_level_id(obj), appearance(obj)) for obj in copies}
+    assert read_saved_appearance(by_role["own"]).color == OWN[0]
+    assert read_saved_appearance(by_role["own"]).style == OWN[1]
+    assert abs(read_saved_appearance(by_role["own"]).width - OWN[2]) <= 1e-6
+    assert attributes.element_level_sources(by_role["bylevel"]) == attributes.ALL_SOURCES
+    for obj in (only_group, owned, inherited):
+        current = doc.getObject(obj.Name)
+        assert same_vector(current.Placement.Base, before[obj.Name].Base)
+    assert member_names(only_folder) == [only_group.Name]
+    assert set(member_names(shared)) == {owned.Name, inherited.Name}
+    assert set(member_names(copy_layer)) == {
+        owned.Name, inherited.Name, by_role["own"].Name, by_role["bylevel"].Name}
+    for role, source in (("group", only_group), ("own", owned), ("bylevel", inherited)):
+        assert same_vector(by_role[role].Placement.Base, before[source.Name].Base + DELTA)
+
+
+def scenario_lock():
+    fresh("LockedCopy")
+    default = levels.DEFAULT_LEVEL
+    opened = levels.Level("open-id", "Open", color_index=2, line_style=0, weight_index=1)
+    held = levels.Level("lock-id", "Locked", color_index=5, line_style=1, weight_index=4)
+    levels.save_table(doc, levels.read_table(doc), (default, opened, held))
+    stored = {level.name: level for level in levels.read_table(doc)[1]}
+    default, opened, held = stored["Default"], stored["Open"], stored["Locked"]
+    assert default.default and sum(level.default for level in stored.values()) == 1
+    locked_line = line(0)
+    home = folder("LockedHome")
+    home.addObject(locked_line)
+    levels.assign_elements(doc, levels.read_table(doc), [locked_line], held.identifier)
+    doc.openTransaction("by-layer")
+    attributes.set_element_level_sources(locked_line, attributes.ALL_SOURCES)
+    doc.commitTransaction()
+    held = replace(held, locked=True)
+    baseline = levels.read_table(doc)
+    levels.save_table(
+        doc, baseline,
+        tuple(held if level.identifier == held.identifier else level for level in baseline[1]))
+    records = levels.read_table(doc)[1]
+    assert sum(level.default for level in records) == 1
+    assert any(level.default and level.name == "Default" for level in records)
+    attributes.set_active_level(doc, opened.identifier)
+    assert attributes.placement_level_id(doc) == opened.identifier
+    assert levels.element_level_id(locked_line) == held.identifier
+    assert member_names(home) == [locked_line.Name]
+    doc.recompute()
+    assert not locked_line.Shape.isNull() and locked_line.Shape.isValid()
+    assert whole_object_error(locked_line) is None
+    source_place = App.Placement(locked_line.Placement)
+    before_names = set(names(geometry(doc)))
+    select(locked_line)
+    Gui.runCommand("UniStation_Move")
+    assert held.name in status_text(), status_text()
+    assert gui._session is None and not AF.isActive()
+    assert same_vector(locked_line.Placement.Base, source_place.Base)
+    assert set(names(geometry(doc))) == before_names
+    run_transform(True, locked_line)
+    copies = [obj for obj in geometry(doc) if obj.Name not in before_names]
+    assert len(copies) == 1, names(copies)
+    copied = copies[0]
+    assert levels.element_level_id(copied) == opened.identifier
+    assert levels.element_level_id(locked_line) == held.identifier
+    assert plain_group_names(copied) == []
+    assert member_names(home) == [locked_line.Name]
+    assert same_vector(locked_line.Placement.Base, source_place.Base)
+    assert same_vector(copied.Placement.Base, source_place.Base + DELTA)
+    assert attributes.element_level_sources(copied) == attributes.ALL_SOURCES
+    opened_record = {level.identifier: level for level in levels.read_table(doc)[1]}[opened.identifier]
+    assert palette.displayed_rgb(copied) == tuple(palette.colors_for_display(doc)[1][opened_record.color_index])
+
+
+def scenario_edit():
+    fresh("EditGroups")
+    first = line(0)
+    second = line(10)
+    third = line(20)
+    box = folder("EditFolder")
+    for obj in (first, second, third):
+        box.addObject(obj)
+    alpha = Draft.make_layer("Alpha", line_color=(1.0, 0.0, 0.0), line_width=1.0, draw_style="Solid")
+    beta = Draft.make_layer("Beta", line_color=(0.0, 1.0, 0.0), line_width=2.0, draw_style="Dashed")
+    for obj in (first, second, third):
+        alpha.Proxy.addObject(alpha, obj)
+    doc.recompute()
+    assert member_names(box) == [first.Name, second.Name, third.Name]
+    assert all(levels.element_level_id(obj) == alpha.Name for obj in (first, second, third))
+    assert all(whole_object_error(obj) is None for obj in (first, second, third))
+    assert Gui.activeDocument() is not None and Gui.activeDocument().activeView() is not None
+    native_layers = {record.identifier: record for record in levels.read_table(doc)[1]}
+    assert native_layers[alpha.Name].color_index is None
+    assert native_layers[beta.Name].color_index is None
+    select(first)
+    run_dialog_command("UniStation_ChangeAttributes")
+    task = change_attributes_gui.active_session()
+    assert task is not None and task.objects == [first]
+    for layer, rgb in ((alpha, (255, 0, 0)), (beta, (0, 255, 0))):
+        record = native_layers[layer.Name]
+        assert record.line_color == rgb, (layer.Name, record.line_color, rgb)
+        index = task.layer.findData(layer.Name)
+        assert index >= 0, layer.Name
+        swatch = task.layer.itemIcon(index).pixmap(24, 24).toImage()
+        sampled = swatch.pixelColor(swatch.width() // 2, swatch.height() // 2).getRgb()[:3]
+        assert sampled == rgb, (layer.Name, sampled, rgb)
+    task.values["style"] = "Dotted"
+    task.checks["style"].setChecked(True)
+    assert task.confirm.isEnabled()
+    assert task.patch() == AttributePatch(style="Dotted")
+    task.confirm.click()
+    Gui.updateGui()
+    assert str(first.ViewObject.DrawStyle) == "Dotted"
+    assert member_names(box) == [first.Name, second.Name, third.Name]
+    assert first.Name in member_names(alpha)
+    Gui.Control.closeDialog()
+    Gui.updateGui()
+    Gui.Selection.clearSelection(doc.Name)
+    gui_document = Gui.getDocument(doc.Name)
+    if gui_document.activeView() is None:
+        gui_document.createView("Gui::View3DInventor")
+    App.setActiveDocument(doc.Name)
+    Gui.updateGui()
+    run_dialog_command("UniStation_ChangeAttributes")
+    task = change_attributes_gui.active_session()
+    assert task is not None and task.objects == []
+    task.values["style"] = "Dashed"
+    task.checks["style"].setChecked(True)
+    task.confirm.click()
+    locator = task.locator
+    assert locator is not None and locator.predicate is whole_object_error
+    assert locator.predicate(second) is None
+    with (
+        patch.object(locator, "_replace_keys", return_value=[second.Name]),
+        patch.object(locator, "_object", return_value=second),
+    ):
+        locator.armed = True
+        locator.try_accept()
+    Gui.updateGui()
+    assert str(second.ViewObject.DrawStyle) == "Dashed"
+    assert member_names(box) == [first.Name, second.Name, third.Name]
+    assert second.Name in member_names(alpha)
+    Gui.Control.closeDialog()
+    Gui.updateGui()
+    select(third)
+    run_dialog_command("UniStation_AssignLevel", layer_label="Beta")
+    Gui.updateGui()
+    assert levels.element_level_id(third) == beta.Name
+    assert third.Name in member_names(beta)
+    assert third.Name not in member_names(alpha)
+    assert member_names(box) == [first.Name, second.Name, third.Name]
+
+
+def scenario_refusals():
+    fresh("Refusals")
+    import Part
+    import PartDesign
+    part_line = line(0)
+    part = doc.addObject("App::Part", "Spatial")
+    part.addObject(part_line)
+    doc.recompute()
+    assert part_line.getParentGeoFeatureGroup() is part
+    assert part_line.Name in member_names(part)
+    assert not part.isDerivedFrom("App::DocumentObjectGroup")
+    assert part.hasExtension("App::GeoFeatureGroupExtension")
+    refuse_move(part_line)
+    select(part_line)
+    Gui.runCommand("UniStation_Copy")
+    assert part_line.Label in status_text(), status_text()
+    assert gui._session is None and not AF.isActive()
+
+    nested_line = line(30)
+    container = doc.addObject("App::Part", "OuterPart")
+    inside = folder("InsidePart")
+    container.addObject(inside)
+    inside.addObject(nested_line)
+    doc.recompute()
+    assert inside.getParentGeoFeatureGroup() is container
+    assert nested_line.Name in member_names(inside)
+    refuse_move(nested_line)
+
+    body_feature = doc.addObject("Part::Feature", "Boxed")
+    body_feature.Shape = Part.makeBox(1, 1, 1)
+    doc.recompute()
+    assert body_feature.TypeId == "Part::Feature" and body_feature.Shape.isValid()
+    assert whole_object_error(body_feature) is None
+    body = doc.addObject("PartDesign::Body", "ModelBody")
+    body.Group = list(body.Group) + [body_feature]
+    doc.recompute()
+    assert body_feature.getParentGeoFeatureGroup() is body, member_names(body)
+    assert body.hasExtension("App::GeoFeatureGroupExtension")
+    refuse_move(body_feature)
+
+    linked = line(50)
+    link_folder = folder("WithLink")
+    link_folder.addObject(linked)
+    holder = doc.addObject("App::FeaturePython", "Incoming")
+    holder.addProperty("App::PropertyLink", "Source", "Base", "")
+    holder.Source = linked
+    assert any(parent.Name == holder.Name for parent in linked.InList)
+    assert linked.Name in member_names(link_folder)
+    refuse_move(linked)
+
+    outgoing = line(70)
+    target = line(80)
+    outgoing.addProperty("App::PropertyLink", "Probe", "Base", "")
+    outgoing.Probe = target
+    assert any(getattr(item, "Name", None) == target.Name for item in outgoing.OutList)
+    refuse_move(outgoing)
+
+    expressed = line(90)
+    doc.recompute()
+    assert whole_object_error(expressed) is None
+    assert not expressed.ExpressionEngine
+    expressed.setExpression("Placement.Base.x", "0")
+    assert len(expressed.ExpressionEngine) == 1, expressed.ExpressionEngine
+    assert not expressed.InList and not expressed.OutList
+    refuse_move(expressed)
+
+    attached = line(110)
+    assert "MapMode" in attached.PropertiesList
+    assert str(attached.MapMode) == "Deactivated"
+    support = line(120)
+    doc.recompute()
+    assert support.Shape.Vertexes
+    attached.AttachmentSupport = [(support, ("Vertex1",))]
+    attached.MapMode = "Translate"
+    doc.recompute()
+    assert any(item[0] is support for item in attached.AttachmentSupport)
+    assert str(attached.MapMode) != "Deactivated"
+    assert get_type(attached) == "Wire" and attached.Shape.isValid()
+    refuse_move(attached)
+
+    good = line(130)
+    good_folder = folder("GoodFolder")
+    good_folder.addObject(good)
+    bad = line(140)
+    bad_part = doc.addObject("App::Part", "MixedPart")
+    bad_part.addObject(bad)
+    doc.recompute()
+    assert whole_object_error(good) is None
+    assert whole_object_error(bad) is not None and bad.Label in whole_object_error(bad)
+    good_place = App.Placement(good.Placement)
+    bad_place = App.Placement(bad.Placement)
+    before_names = names(geometry(doc))
+    select(good, bad)
+    Gui.runCommand("UniStation_Move")
+    assert bad.Label in status_text(), status_text()
+    assert gui._session is None and not AF.isActive()
+    assert names(geometry(doc)) == before_names
+    assert same_vector(good.Placement.Base, good_place.Base)
+    assert same_vector(bad.Placement.Base, bad_place.Base)
+    assert good.Name in member_names(good_folder)
+
+
+def scenario_live():
+    def checkpoint(stage):
+        progress({"name": LIVE, "status": "checkpoint", "operation": operation, "stage": stage})
+
+    for copy in (False, True):
+        operation = "Copy" if copy else "Move"
+        checkpoint("creating document")
+        fresh("LiveDependency" + operation)
+        checkpoint("document ready")
+        subject = line(0)
+        home = folder("LiveFolder")
+        home.addObject(subject)
+        doc.recompute()
+        place = App.Placement(subject.Placement)
+        before_names = names(geometry(doc))
+        assert get_type(subject) == "Wire" and subject.Shape.isValid()
+        assert whole_object_error(subject) is None
+        select(subject)
+        checkpoint("before command")
+        Gui.runCommand("UniStation_Copy" if copy else "UniStation_Move")
+        assert gui._session is not None and AF.isActive()
+        checkpoint("command active")
+        holder = doc.addObject("App::FeaturePython", "LateLink")
+        holder.addProperty("App::PropertyLink", "Source", "Base", "")
+        holder.Source = subject
+        assert any(parent.Name == holder.Name for parent in subject.InList)
+        checkpoint("dependency added")
+        QTest.qWait(300)
+        assert gui._session is None and not AF.isActive()
+        checkpoint("session closed")
+        assert names(geometry(doc)) == before_names
+        assert same_vector(subject.Placement.Base, place.Base)
+        assert member_names(home) == [subject.Name]
+        assert levels.element_level_id(subject) is None
+        checkpoint("document checks passed")
+
+
+SCENARIOS = (
+    (ENVIRONMENT, prepare_environment),
+    ('root, folders, layer and combined membership are allowed', scenario_membership),
+    ('Move keeps folder, nested folder, layer and appearance', scenario_move),
+    ('Copy leaves sources in place and puts copies outside folders', scenario_copy),
+    ('Copy from a locked layer uses the active layer and Move does not start', scenario_lock),
+    ('Change Attributes and Assign Level keep the ordinary folder', scenario_edit),
+    ('spatial containers, real links, expression, attachment and mixed selection are refused', scenario_refusals),
+    (LIVE, scenario_live),
+)
+
+def selected_scenarios():
+    requested = os.environ.get("USTN_FIX_002_CASES")
+    if requested is None:
+        return SCENARIOS
+    names = requested.split(",")
+    by_name = {function.__name__: (name, function) for name, function in SCENARIOS[1:]}
+    if len(set(names)) != len(names) or any(name not in by_name for name in names):
+        raise ValueError(f"Unknown, empty or repeated FIX-002 scenario: {requested}")
+    return SCENARIOS[:1] + tuple(by_name[name] for name in names)
+
+
+def cleanup_reason():
+    try:
+        close_all()
+    except Exception as exc:
+        return "cleanup failed: " + type(exc).__name__ + ": " + str(exc)
+    try:
+        window = Gui.getMainWindow()
+        if not App.GuiUp or window is None or not window.isVisible():
+            return "the main window is no longer visible"
+    except Exception as exc:
+        return "main window: " + type(exc).__name__ + ": " + str(exc)
+    return None
+
+
+blocked = None
+with (run_dir / "PROGRESS.jsonl").open("x", encoding="utf-8"):
+    pass
+try:
+    selected = selected_scenarios()
+    report["requested_cases"] = [name for name, _ in selected]
+    for name, function in selected:
+        if blocked is not None:
+            record_case(name, "not_run", blocked)
+            continue
+        progress({"name": name, "status": "started"})
+        try:
+            function()
+        except Exception:
+            failed = True
+            record_case(name, "failed", traceback.format_exc())
+            traceback.print_exc()
+        else:
+            failed = False
+            record_case(name, "passed")
+        reason = cleanup_reason()
+        if failed and name == ENVIRONMENT:
+            blocked = "the environment check did not pass"
+        if reason:
+            blocked = f"the graphical environment is no longer usable after {name}: {reason}"
+            progress({"name": name, "status": "cleanup_failed", "error": reason})
+    report["status"] = "passed" if (
+        blocked is None
+        and len(report["cases"]) == len(selected)
+        and all(item["status"] == "passed" for item in report["cases"])
+    ) else "failed"
+finally:
+    try:
+        cleanup_reason()
+    except Exception:
+        traceback.print_exc()
+    with (run_dir / "RESULT.json").open("x", encoding="utf-8") as result:
+        json.dump(report, result, indent=2, ensure_ascii=False)
+        result.write("\n")
+
+print("UniStation FIX-002 groups: " + report["status"], flush=True)
+sys.exit(0 if report["status"] == "passed" else 1)

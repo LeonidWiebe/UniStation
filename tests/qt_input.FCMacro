@@ -186,6 +186,12 @@ def run():
                                          for w in QtWidgets.QApplication.topLevelWidgets()])
         return candidates[0]
 
+    def task_reset_button():
+        task = gui._session.backend.panel
+        button = task.form.findChild(QtWidgets.QPushButton, "unistation_reset")
+        assert button is not None and button.objectName() == "unistation_reset"
+        return button
+
     def fields():
         return panel().findChildren(QtWidgets.QLineEdit)
 
@@ -835,7 +841,7 @@ def run():
         wait()
         assert gui._session is not None and not doc.Objects
         assert gui.key_hint(AF, "ConfirmPoint") == "P"
-        assert "P" in gui._session.backend.panel.instructions.text()
+        task_reset_button()
         return {"enter_did_not_confirm": True,
                 "confirm_hint": gui.key_hint(AF, "ConfirmPoint")}
 
@@ -1064,11 +1070,18 @@ def run():
     def transaction_failure(doc):
         import Draft
         original = Draft.make_line
+        observed = {}
 
         def fail_after_create(*args):
-            original(*args)
+            created = original(*args)
+            # Prove the factory returned a new object before it raised: with
+            # Undo off the object is already in the document at this point.
+            observed["created_name"] = created.Name
+            observed["created_in_doc"] = any(
+                obj.Name == created.Name for obj in App.ActiveDocument.Objects)
             raise RuntimeError("intentional transaction rollback test")
 
+        # First branch: clean document, factory raises after adding its object.
         start()
         enter((0, 0, 0))
         action("ConfirmPoint")
@@ -1078,7 +1091,105 @@ def run():
             action("ConfirmPoint")
         finally:
             Draft.make_line = original
+        assert observed.get("created_in_doc"), observed
         assert not doc.Objects and gui._session is None and not AF.isActive()
+        assert doc.getObject(observed["created_name"]) is None
+        observed.clear()
+
+        # Undo off: abortTransaction keeps the object the factory already added,
+        # so the operation must delete only its own creations.
+        saved_undo = doc.UndoMode
+        doc.UndoMode = 0
+        try:
+            bystander = original(App.Vector(-5, -5, 0), App.Vector(-5, 5, 0))
+            doc.recompute()
+            before = [obj.Name for obj in doc.Objects]
+            assert before == [bystander.Name], before
+            bystander_geometry = points(bystander)
+
+            # Factory failure in the same document: only the new object goes.
+            start()
+            enter((0, 0, 0))
+            action("ConfirmPoint")
+            Draft.make_line = fail_after_create
+            try:
+                enter((10, 0, 0))
+                action("ConfirmPoint")
+            finally:
+                Draft.make_line = original
+            assert observed.get("created_in_doc"), observed
+            names_after_factory = [obj.Name for obj in doc.Objects]
+            assert names_after_factory == before, (names_after_factory, before)
+            assert doc.getObject(observed["created_name"]) is None
+            assert gui._session is None and not AF.isActive()
+            assert doc.getObject(bystander.Name) is bystander
+            equal(points(bystander), bystander_geometry)
+            observed.clear()
+
+            # The same path must leave the command startable again.
+            start()
+            assert gui._session is not None and AF.isActive()
+            gui.cancel()
+            assert gui._session is None and not AF.isActive()
+
+            # Undo off, continuation Line: the accepted segment and every
+            # pre-existing object survive a late failure on the next segment.
+            from unistation import attributes as attributes_module
+            original_sources = attributes_module.set_element_level_sources
+
+            def fail_attributes(obj, sources):
+                # The late failure must see the freshly built geometry.
+                observed["attribute_object_in_doc"] = any(
+                    item.Name == obj.Name for item in App.ActiveDocument.Objects)
+                observed["attribute_geometry_valid"] = (
+                    not obj.Shape.isNull() and obj.Shape.isValid())
+                observed["attribute_edges"] = len(obj.Shape.Edges)
+                raise RuntimeError("intentional attribute rollback test")
+
+            start(continue_drawing=True)
+            enter((0, 0, 0))
+            action("ConfirmPoint")
+            enter((10, 0, 0))
+            action("ConfirmPoint")
+            segment, = [obj for obj in doc.Objects
+                        if obj.Name not in before and obj.isDerivedFrom("Part::Feature")]
+            accepted_geometry = points(segment)
+            accepted_placement = App.Placement(segment.Placement)
+            assert len(accepted_geometry) == 2, accepted_geometry
+            assert gui._session is not None and AF.isActive()
+            before_attributes = [obj.Name for obj in doc.Objects]
+
+            attributes_module.set_element_level_sources = fail_attributes
+            try:
+                enter((20, 0, 0))
+                action("ConfirmPoint")
+            finally:
+                attributes_module.set_element_level_sources = original_sources
+            assert observed.get("attribute_object_in_doc"), observed
+            assert observed.get("attribute_geometry_valid"), observed
+            assert observed.get("attribute_edges") == 1, observed
+            names_after_attributes = [obj.Name for obj in doc.Objects]
+            assert names_after_attributes == before_attributes, (
+                names_after_attributes, before_attributes)
+            assert gui._session is None and not AF.isActive()
+            # Accepted segment, bystander and their geometry are untouched.
+            assert doc.getObject(segment.Name) is segment
+            assert segment.Placement == accepted_placement
+            equal(points(segment), accepted_geometry)
+            assert doc.getObject(bystander.Name) is bystander
+            equal(points(bystander), bystander_geometry)
+            doc.recompute()
+
+            # The command stays startable after the failed segment.
+            start()
+            assert gui._session is not None and AF.isActive()
+            gui.cancel()
+        finally:
+            doc.UndoMode = saved_undo
+        return {"undo_disabled_kept_objects": before,
+                "factory_failure_observed": True,
+                "attribute_failure_observed": True,
+                "accepted_segment_kept": True}
 
     def workbench_switch(doc):
         for name in ("PartWorkbench", "SketcherWorkbench", "DraftWorkbench"):
@@ -2518,8 +2629,11 @@ def run():
         Gui.Selection.clearSelection()
         Gui.Selection.addSelection(objects[0], "Edge1")
         rejected()
-        group = doc.addObject("App::DocumentObjectGroup", "TestGroup")
-        group.addObject(objects[0])
+        part = doc.addObject("App::Part", "Spatial")
+        part.addObject(objects[0])
+        doc.recompute()
+        assert objects[0].getParentGeoFeatureGroup() is part
+        assert objects[0] in list(part.Group)
         Gui.Selection.clearSelection()
         Gui.Selection.addSelection(objects[0])
         rejected()
@@ -2540,10 +2654,24 @@ def run():
         import Draft
         objects = transform_fixture(doc)
         initial = [App.Placement(o.Placement) for o in objects]
+        initial_points = [points(o) for o in objects]
         original = Draft.move
+        observed = {}
+
         def fail(*args, **kwargs):
-            original(*args, **kwargs)
+            # Record what the real transform already did before the failure.
+            moved = original(*args, **kwargs)
+            moved = moved if isinstance(moved, list) else [moved]
+            observed["copy"] = kwargs.get("copy", False)
+            observed["count"] = len(moved)
+            observed["moved_objects"] = [
+                obj.Name for obj in moved
+                if obj is not None and hasattr(obj, "Placement")]
+            observed["placement_changed"] = any(
+                obj.Placement != placement
+                for obj, placement in zip(objects, initial))
             raise RuntimeError("intentional transform rollback test")
+
         for copy in (False, True):
             Gui.Selection.clearSelection()
             for obj in objects:
@@ -2556,6 +2684,74 @@ def run():
                 Draft.move = original
             assert gui._session is None and not AF.isActive() and len(doc.Objects) == 2
             assert all(o.Placement == p for o, p in zip(objects, initial))
+            # The failure really happened after the transform took effect.
+            assert observed.get("copy") is copy, observed
+            assert observed.get("count") == len(objects), observed
+            if copy:
+                # Copy had already added its new objects before raising.
+                assert len(observed.get("moved_objects", ())) >= len(objects), observed
+            else:
+                # Move had already changed placements before raising.
+                assert observed.get("placement_changed"), observed
+            observed.clear()
+
+        # Undo off: abortTransaction restores neither placements nor new objects.
+        saved_undo = doc.UndoMode
+        doc.UndoMode = 0
+        try:
+            bystander = Draft.make_line(App.Vector(-30, -30, 0), App.Vector(-30, -20, 0))
+            doc.recompute()
+            bystander_placement = App.Placement(bystander.Placement)
+            bystander_points = points(bystander)
+            original_names = [o.Name for o in objects] + [bystander.Name]
+            for copy in (False, True):
+                Gui.Selection.clearSelection()
+                for obj in objects:
+                    Gui.Selection.addSelection(obj)
+                transform_start(copy)
+                Draft.move = fail
+                try:
+                    wire_points(((0, 0, 0), (10, 0, 0)))
+                finally:
+                    Draft.move = original
+                assert gui._session is None and not AF.isActive()
+                # The failure again happened only after the transform applied.
+                assert observed.get("copy") is copy, observed
+                if copy:
+                    assert len(observed.get("moved_objects", ())) >= len(objects), observed
+                else:
+                    assert observed.get("placement_changed"), observed
+                observed.clear()
+                names = [obj.Name for obj in doc.Objects]
+                # A failed operation leaves exactly the pre-existing objects:
+                # no copy survives, and the Move originals are restored.
+                assert names == original_names, (copy, names, original_names)
+                if not copy:
+                    assert all(o.Placement == p for o, p in zip(objects, initial))
+                    for obj, expected in zip(objects, initial_points):
+                        equal(points(obj), expected)
+                assert all(doc.getObject(o.Name) is o for o in objects)
+                # The unrelated object must never be moved or removed.
+                assert doc.getObject(bystander.Name) is bystander
+                assert bystander.Placement == bystander_placement
+                equal(points(bystander), bystander_points)
+            Gui.Selection.clearSelection()
+            for obj in objects:
+                Gui.Selection.addSelection(obj)
+            transform_start()
+            assert gui._session is not None and AF.isActive()
+            wire_points(((0, 0, 0), (10, 0, 0)))
+            assert gui._session is None and not AF.isActive()
+            # Two fixture objects plus the untouched bystander.
+            assert len(doc.Objects) == 3
+            assert doc.getObject(bystander.Name) is bystander
+            equal([list(o.Placement.Base) for o in objects],
+                  [list(p.Base + App.Vector(10, 0, 0)) for p in initial])
+            doc.recompute()
+        finally:
+            doc.UndoMode = saved_undo
+        return {"undo_disabled_move_restored": True, "undo_disabled_copy_clean": True,
+                "move_failure_observed": True, "copy_failure_observed": True}
 
     def transform_mouse(doc):
         objects = transform_fixture(doc)
@@ -2717,20 +2913,401 @@ def run():
 
     def remapped_confirm(chord):
         def test(doc):
-            saved = AF.getSettings()["hotkeys"]["ConfirmPoint"]
             binding = [[int(QtCore.Qt.Key_F6), int(QtCore.Qt.Key_F7)]] if chord else [int(QtCore.Qt.Key_F6)]
-            AF.setHotkeys("ConfirmPoint", binding, False)
+            start()
+            saved = AF.getSettings()["hotkeys"]["ConfirmPoint"]
             try:
-                start()
+                AF.setHotkeys("ConfirmPoint", binding, False)
+                actual = AF.getSettings()["hotkeys"]["ConfirmPoint"]
+                assert actual == binding, (
+                    "ConfirmPoint binding is %r, expected %r" % (actual, binding))
                 hint = gui.key_hint(AF, "ConfirmPoint")
                 assert "F6" in hint and (not chord or "F7" in hint)
-                assert hint in gui._session.backend.panel.instructions.text()
+                task_reset_button()
                 wire_points(((0, 0, 0), (10, 5, 0)))
                 equal(points(doc.Objects[0]), [[0, 0, 0], [10, 5, 0]])
                 assert gui._session is None and not AF.isActive()
             finally:
                 AF.setHotkeys("ConfirmPoint", saved, False)
         return test
+
+
+    def command_start_failures(doc):
+        """Startup refusals must release only the resources this command acquired.
+
+        Each refusal is checked on its own. The one expected PrintError and the
+        one traceback that belongs to it are kept in the scenario report and are
+        not copied to the FreeCAD console. Any other console record during that
+        check is forwarded and fails the scenario.
+        """
+        from unistation.i18n import tr
+
+        detail = {}
+        graph = Gui.activeDocument().activeView().getSceneGraph()
+
+        def children():
+            return int(graph.getNumChildren())
+
+        baseline = children()
+        initial_names = [obj.Name for obj in doc.Objects]
+        bar = Gui.getMainWindow().statusBar()
+        orig_error = gui._console_error
+        orig_log = gui._console_log
+        orig_warning = gui._console_warning
+        expected_messages = []
+
+        def names():
+            return [obj.Name for obj in doc.Objects]
+
+        def status():
+            return bar.currentMessage()
+
+        def watch_refusal(message, exception_name):
+            expected_error = "UniStation: " + message + "\n"
+            ending = exception_name + ": " + message
+            captured = {"order": []}
+
+            def on_error(text):
+                if text == expected_error and not captured["order"]:
+                    captured["order"].append(("error", text))
+                    return
+                orig_error(text)
+                raise AssertionError(
+                    "Unexpected console error while checking %r: %r" % (message, text))
+
+            def on_log(text):
+                lines = text.splitlines()
+                if (len(captured["order"]) == 1
+                        and captured["order"][0][0] == "error"
+                        and lines
+                        and lines[0] == "Traceback (most recent call last):"
+                        and lines[-1] == ending):
+                    captured["order"].append(("log", text))
+                    return
+                orig_log(text)
+                raise AssertionError(
+                    "Unexpected console log while checking %r: %r" % (message, text))
+
+            def restore():
+                gui._console_error = orig_error
+                gui._console_log = orig_log
+
+            gui._console_error = on_error
+            gui._console_log = on_log
+            return captured, restore
+
+        def finish_refusal(captured, message, exception_name):
+            expected_error = "UniStation: " + message + "\n"
+            ending = exception_name + ": " + message
+            assert [kind for kind, _text in captured["order"]] == ["error", "log"]
+            error_text = captured["order"][0][1]
+            log_text = captured["order"][1][1]
+            assert error_text == expected_error
+            lines = log_text.splitlines()
+            assert lines and lines[0] == "Traceback (most recent call last):"
+            assert lines[-1] == ending
+            record = {
+                "message": message,
+                "exception": exception_name,
+                "traceback_ending": lines[-1],
+            }
+            expected_messages.append(record)
+            return record
+
+        def observer_refusal():
+            added = {"n": 0, "backend": None}
+            removed = {"n": 0}
+            orig_add = Gui.addDocumentObserver
+            orig_remove = Gui.removeDocumentObserver
+            message = "GROK017 observer refused"
+
+            def add_observer(observer):
+                added["n"] += 1
+                if isinstance(observer, gui.Backend):
+                    added["backend"] = observer
+                    added["children"] = int(observer.graph.getNumChildren())
+                    added["held"] = observer._graph_held
+                    added["attached"] = observer._node_attached
+                    added["observing"] = observer._observing
+                    raise RuntimeError("GROK017 observer refused")
+                return orig_add(observer)
+
+            def remove_observer(observer):
+                removed["n"] += 1
+                return orig_remove(observer)
+
+            Gui.addDocumentObserver = add_observer
+            Gui.removeDocumentObserver = remove_observer
+            bar.clearMessage()
+            before = children()
+            captured, restore_console = watch_refusal(message, "RuntimeError")
+            try:
+                Gui.runCommand("UniStation_Line")
+            finally:
+                restore_console()
+                Gui.addDocumentObserver = orig_add
+                Gui.removeDocumentObserver = orig_remove
+            backend = added["backend"]
+            assert backend is not None
+            assert added["held"] and added["attached"] and not added["observing"]
+            assert added["children"] >= before + 1
+            assert removed["n"] == 0
+            assert backend.closed
+            assert not backend._graph_held and not backend._node_attached and not backend._observing
+            assert children() == before
+            assert gui._session is None and not AF.isActive() and not Gui.Control.activeDialog()
+            assert status() == message
+            record = finish_refusal(captured, message, "RuntimeError")
+            backend.close()
+            assert children() == before and names() == initial_names
+            result = {"added": added["n"], "removed": removed["n"],
+                      "children_at_failure": added["children"]}
+            result.update(record)
+            return result
+
+        def session_refusal():
+            seen = {}
+            cleanup = []
+            removed = {"n": 0, "raised": False}
+            orig_line = gui.LineSession
+            orig_remove = Gui.removeDocumentObserver
+            orig_report = gui._report_cleanup_error
+            message = "GROK017 session refused"
+
+            class RefusingSession(orig_line):
+                def __init__(self, backend, axisflow, origin=None, **kwargs):
+                    seen["backend"] = backend
+                    seen["children"] = int(backend.graph.getNumChildren())
+                    seen["observing"] = backend._observing
+                    seen["attached"] = backend._node_attached
+                    seen["held"] = backend._graph_held
+                    raise RuntimeError("GROK017 session refused")
+
+            def remove_observer(observer):
+                removed["n"] += 1
+                if isinstance(observer, gui.Backend) and not removed["raised"]:
+                    removed["raised"] = True
+                    raise RuntimeError("GROK017 observer cleanup refused")
+                return orig_remove(observer)
+
+            def report(exc):
+                cleanup.append(str(exc))
+                return orig_report(exc)
+
+            gui.LineSession = RefusingSession
+            Gui.removeDocumentObserver = remove_observer
+            gui._report_cleanup_error = report
+            bar.clearMessage()
+            before = children()
+            captured, restore_console = watch_refusal(message, "RuntimeError")
+            try:
+                Gui.runCommand("UniStation_Line")
+            finally:
+                restore_console()
+                gui.LineSession = orig_line
+                Gui.removeDocumentObserver = orig_remove
+                gui._report_cleanup_error = orig_report
+                backend = seen.get("backend")
+                if backend is not None and getattr(backend, "_observing", False):
+                    seen["observer_left"] = True
+                    orig_remove(backend)
+                    backend._observing = False
+            backend = seen["backend"]
+            assert seen["observing"] and seen["attached"] and seen["held"]
+            assert seen["children"] >= before + 1
+            assert removed["raised"] and seen.get("observer_left")
+            assert any("GROK017 observer cleanup refused" in item for item in cleanup)
+            assert status() == message
+            record = finish_refusal(captured, message, "RuntimeError")
+            assert backend.closed and not backend._node_attached and not backend._graph_held
+            assert children() == before
+            assert gui._session is None and not AF.isActive() and not Gui.Control.activeDialog()
+            assert names() == initial_names
+            result = {"children_at_failure": seen["children"], "remove_attempts": removed["n"]}
+            result.update(record)
+            return result
+
+        def panel_refusal():
+            seen = {"end": 0}
+            orig_start = gui.LineSession.start
+            orig_end = AF.endSession
+            message = "GROK017 panel refused"
+
+            def refuse_start(self):
+                seen["active"] = bool(Gui.Control.activeDialog())
+                seen["owns_form"] = gui._dialog_shows_form(self.backend.panel.form)
+                seen["started"] = self.started
+                seen["children"] = children()
+                raise RuntimeError("GROK017 panel refused")
+
+            def count_end(*args, **kwargs):
+                seen["end"] += 1
+                return orig_end(*args, **kwargs)
+
+            gui.LineSession.start = refuse_start
+            AF.endSession = count_end
+            bar.clearMessage()
+            before = children()
+            captured, restore_console = watch_refusal(message, "RuntimeError")
+            try:
+                Gui.runCommand("UniStation_Line")
+            finally:
+                restore_console()
+                gui.LineSession.start = orig_start
+                AF.endSession = orig_end
+            assert seen["active"] and seen["owns_form"] and not seen["started"]
+            assert seen["children"] >= before + 1 and seen["end"] == 0
+            assert status() == message
+            record = finish_refusal(captured, message, "RuntimeError")
+            assert gui._session is None and not AF.isActive() and not Gui.Control.activeDialog()
+            assert children() == before and names() == initial_names
+            result = {"end_session": seen["end"], "children_at_failure": seen["children"]}
+            result.update(record)
+            return result
+
+        def input_refusal():
+            seen = {"get": 0, "end": 0}
+            orig_get = AF.getPoint
+            orig_end = AF.endSession
+            message = "GROK017 input refused"
+
+            def refuse_point(*args, **kwargs):
+                seen["get"] += 1
+                seen["started"] = bool(gui._session.started)
+                seen["owns_form"] = gui._dialog_shows_form(gui._session.backend.panel.form)
+                seen["children"] = children()
+                raise RuntimeError("GROK017 input refused")
+
+            def count_end(*args, **kwargs):
+                seen["end"] += 1
+                return orig_end(*args, **kwargs)
+
+            AF.getPoint = refuse_point
+            AF.endSession = count_end
+            bar.clearMessage()
+            before = children()
+            captured, restore_console = watch_refusal(message, "RuntimeError")
+            try:
+                Gui.runCommand("UniStation_Line")
+            finally:
+                restore_console()
+                AF.getPoint = orig_get
+                AF.endSession = orig_end
+            assert seen["get"] == 1 and seen["started"] and seen["owns_form"]
+            assert seen["end"] == 1 and seen["children"] >= before + 1
+            assert status() == message
+            record = finish_refusal(captured, message, "RuntimeError")
+            assert gui._session is None and not AF.isActive() and not Gui.Control.activeDialog()
+            assert children() == before and names() == initial_names
+            result = {"get_point": seen["get"], "end_session": seen["end"]}
+            result.update(record)
+            return result
+
+        def unexpected_refusal():
+            orig_active = AF.isActive
+            message = "GROK017 unexpected"
+
+            def boom():
+                raise TypeError("GROK017 unexpected")
+
+            AF.isActive = boom
+            bar.clearMessage()
+            before = children()
+            captured, restore_console = watch_refusal(message, "TypeError")
+            try:
+                Gui.runCommand("UniStation_Line")
+            finally:
+                restore_console()
+                AF.isActive = orig_active
+            assert status() == message
+            record = finish_refusal(captured, message, "TypeError")
+            assert children() == before and gui._session is None and not AF.isActive()
+            assert names() == initial_names
+            result = {"traceback": True}
+            result.update(record)
+            return result
+
+        def foreign_task():
+            class ForeignTask:
+                def __init__(self):
+                    self.form = QtWidgets.QWidget()
+                    self.form.setObjectName("unistation_foreign_task_form")
+                    layout = QtWidgets.QVBoxLayout(self.form)
+                    label = QtWidgets.QLabel("foreign", self.form)
+                    label.setObjectName("unistation_foreign_task")
+                    layout.addWidget(label)
+
+                def getStandardButtons(self):
+                    return QtWidgets.QDialogButtonBox.Close
+
+                def reject(self):
+                    return True
+
+                def isAllowedAlterDocument(self):
+                    return False
+
+                def isAllowedAlterView(self):
+                    return True
+
+                def isAllowedAlterSelection(self):
+                    return False
+
+            foreign = ForeignTask()
+            Gui.Control.showDialog(foreign)
+            assert Gui.Control.activeDialog() and gui._dialog_shows_form(foreign.form)
+            before = children()
+            bar.clearMessage()
+            message = tr("Open a document and finish the current task first")
+            captured, restore_console = watch_refusal(message, "RuntimeError")
+            try:
+                Gui.runCommand("UniStation_Line")
+            finally:
+                restore_console()
+            record = finish_refusal(captured, message, "RuntimeError")
+            assert status() == message
+            assert Gui.Control.activeDialog() and gui._dialog_shows_form(foreign.form)
+            assert gui._session is None and not AF.isActive()
+            assert children() == before and names() == initial_names
+            Gui.Control.closeDialog()
+            assert not Gui.Control.activeDialog()
+            bar.clearMessage()
+            Gui.runCommand("UniStation_Line")
+            assert gui._session is not None and AF.isActive() and Gui.Control.activeDialog()
+            assert gui._dialog_shows_form(gui._session.backend.panel.form)
+            assert gui._session.backend._node_attached and children() >= before + 1
+            gui.cancel()
+            assert gui._session is None and not AF.isActive() and not Gui.Control.activeDialog()
+            assert children() == before and names() == initial_names
+            result = {"restarted": True}
+            result.update(record)
+            return result
+
+        try:
+            detail["observer"] = observer_refusal()
+            detail["session"] = session_refusal()
+            detail["panel"] = panel_refusal()
+            detail["input"] = input_refusal()
+            detail["unexpected"] = unexpected_refusal()
+            detail["foreign"] = foreign_task()
+            detail["expected_messages"] = expected_messages
+            assert [item["traceback_ending"] for item in expected_messages] == [
+                "RuntimeError: GROK017 observer refused",
+                "RuntimeError: GROK017 session refused",
+                "RuntimeError: GROK017 panel refused",
+                "RuntimeError: GROK017 input refused",
+                "TypeError: GROK017 unexpected",
+                "RuntimeError: " + tr("Open a document and finish the current task first"),
+            ]
+            assert names() == initial_names
+            assert children() == baseline
+        finally:
+            gui._console_error = orig_error
+            gui._console_log = orig_log
+            gui._console_warning = orig_warning
+            gui.cancel()
+            if Gui.Control.activeDialog():
+                Gui.Control.closeDialog()
+        return detail
 
     settings_cases = [
         ("defaults_line", configured(world, defaults)),
@@ -2811,7 +3388,8 @@ def run():
              ("intersection_snapping", intersection_snap),
              ("axis_lock", axis_lock), ("numeric_unit_suffix_limit", numeric_unit_validator),
              ("transaction_rollback", transaction_failure), ("workbench_switches", workbench_switch),
-             ("close_document", close_document)]
+             ("close_document", close_document),
+             ("command_start_failures", command_start_failures)]
     requested = os.environ.get("UNISTATION_GUI_CASES", "")
     scope_path = root / "tests" / "current_scope.json"
     try:

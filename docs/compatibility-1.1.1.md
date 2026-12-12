@@ -12,8 +12,8 @@ FreeCAD 1.1.3. Manual installation, FreeCAD launch and the alpha.6 uninstall
 retest passed in the recorded scope. The alpha.12 prerelease keeps the
 same supported range and AxisFlow binary. Line continuation and Wire arcs
 passed targeted Qt checks in the working sources on FreeCAD 1.1.4.
-The alpha.12 installation check is pending. The previous alpha.11 installer
-passed manual testing in the recorded scope.
+Manual alpha.12 installation, shortcut launch, Line and Wire checks passed
+on 2 December. The recorded result did not specify the FreeCAD version.
 
 The earlier static minimum-version review compared official FreeCAD source
 commits 0108fd4b4850cc46e625b60e53cea7a7bbe69f8d (1.1.1) and

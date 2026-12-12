@@ -27,6 +27,13 @@ def passed():
     report["cases"].append({"name": case, "status": "passed"})
 
 
+def adopt(document, *planned):
+    """Replace planned identifiers with the Name Draft assigned at creation."""
+    stored = {level.name: level for level in levels.read_table(document)[1]}
+    found = [stored[level.name] for level in planned]
+    return found[0] if len(found) == 1 else tuple(found)
+
+
 def modeless_dialog():
     def show_offscreen(dialog):
         dialog.setAttribute(QtCore.Qt.WA_DontShowOnScreen)
@@ -72,6 +79,7 @@ try:
     base = levels.DEFAULT_LEVEL
     contour = levels.Level("contour", "Contour", color_index=4, line_style=1, weight_index=2)
     levels.save_table(doc, (None, None), (base, contour))
+    base, contour = adopt(doc, base, contour)
     legacy = Draft.make_line(App.Vector(), App.Vector(20, 0, 0))
     attributes.set_active_level(doc, contour.identifier)
     attributes.set_active_color(doc, attributes.BY_LEVEL)
@@ -160,6 +168,71 @@ try:
     reopened = modeless_dialog()
     assert reopened.edited_levels() == (first, outside)
     assert not window.isVisible()
+    passed()
+
+    case = "Undo off restores both layers when removal fails after the first delete"
+    spare_a = levels.Level("spare-a", "Spare A")
+    spare_b = levels.Level("spare-b", "Spare B")
+    current = levels.read_table(doc)[1]
+    levels.save_table(doc, levels.read_table(doc), current + (spare_a, spare_b))
+    spare_a, spare_b = adopt(doc, spare_a, spare_b)
+    kept = levels.read_table(doc)[1]
+    doc.UndoMode = 0
+    names = {obj.Name for obj in doc.Objects}
+    links = {obj.Name: levels.element_level_id(obj) for obj in doc.Objects}
+    props = {level.identifier: (level.name, level.description, level.locked, level.plot)
+             for level in kept}
+
+    def container_members(document):
+        container = document.getObject("LayerContainer")
+        assert container is not None
+        return {member.Name for member in container.Group}
+
+    contained = container_members(doc)
+    calls = {"n": 0}
+    real_delete = levels._delete_level
+
+    def fail_after_first(document, identifier):
+        calls["n"] += 1
+        real_delete(document, identifier)
+        if calls["n"] == 1:
+            raise RuntimeError("injected removal failure")
+
+    remaining = tuple(level for level in kept
+                      if level.identifier not in {spare_a.identifier, spare_b.identifier})
+    with patch.object(levels, "_delete_level", fail_after_first):
+        try:
+            levels.save_table(doc, levels.read_table(doc), remaining)
+        except RuntimeError as exc:
+            assert str(exc) == "injected removal failure"
+        else:
+            raise AssertionError("the removal did not fail")
+    assert doc.UndoMode == 0
+    assert calls["n"] == 1
+    assert doc.getObject(spare_a.identifier) is not None
+    assert doc.getObject(spare_b.identifier) is not None
+    assert {obj.Name for obj in doc.Objects} == names
+    assert {obj.Name: levels.element_level_id(obj) for obj in doc.Objects} == links
+    reread = levels.read_table(doc)[1]
+    assert {level.identifier: (level.name, level.description, level.locked, level.plot)
+            for level in reread} == props
+    assert container_members(doc) == contained
+    levels.save_table(doc, levels.read_table(doc), remaining)
+    assert doc.UndoMode == 0
+    assert doc.getObject(spare_a.identifier) is None
+    assert doc.getObject(spare_b.identifier) is None
+    assert {obj.Name for obj in doc.Objects} <= names
+    assert spare_a.identifier not in {obj.Name for obj in doc.Objects}
+    assert spare_b.identifier not in {obj.Name for obj in doc.Objects}
+    survivors = {name: link for name, link in links.items()
+                 if name not in {spare_a.identifier, spare_b.identifier}}
+    assert {obj.Name: levels.element_level_id(obj) for obj in doc.Objects} == survivors
+    kept_ids = {level.identifier for level in remaining}
+    assert {level.identifier: (level.name, level.description, level.locked, level.plot)
+            for level in levels.read_table(doc)[1]} == {
+                key: value for key, value in props.items() if key in kept_ids}
+    assert container_members(doc) == contained - {spare_a.identifier, spare_b.identifier}
+    doc.UndoMode = 1
     passed()
     report["status"] = "passed"
 except Exception:

@@ -1,11 +1,13 @@
-# Building a Windows installer candidate
+# Building the Windows installer
 
 Use Python 3.11+ and portable NSIS 3.12. Building does not run FreeCAD, setup,
 uninstall, tests or an AxisFlow compiler.
 
 1. Use the checkout intended for the new candidate. Set matching `version`
-   values in `package.xml` and `packaging/installer/config.json`. Alpha.12 uses
-   `0.1.0-alpha.12` in both files and Windows file version `0.1.0.12`.
+   values in `package.xml` and `packaging/installer/config.json`. Alpha.13 uses
+   `0.1.0-alpha.13` in both files and Windows file version `0.1.0.13`.
+   Build from the clean repository checkout at the intended source commit.
+   Record `git rev-parse HEAD` and confirm `git status --porcelain` is empty.
 2. Obtain NSIS 3.12, for example from https://distfiles.macports.org/nsis/nsis-3.12.zip
    (2,362,938 bytes; SHA-256
    `56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f`).
@@ -14,17 +16,18 @@ uninstall, tests or an AxisFlow compiler.
 4. Run from the source checkout:
 
    ```text
-   python tools/build-installer.py --makensis C:/projects/ustatic/research/installer-toolchain/nsis-3.12/makensis.exe --payload-archive C:/projects/ustatic/research/installer-inputs/UniStation-0.1.0-alpha.2-Windows-FC1.1-candidate.zip --output-dir C:/projects/ustatic/dist/installer-build-next
+   python tools/build-installer.py --makensis "D:/external/nsis-3.12/makensis.exe" --payload-archive "D:/external/UniStation-0.1.0-alpha.2-Windows-FC1.1-candidate.zip" --output-dir "D:/external/dist/installer-build-next"
    ```
 
-Use an unused output directory. The pinned
-archive is available under `C:/projects/ustatic/research/installer-inputs/`. Pass its path with
-`--payload-archive`.
+Replace the example paths with your external storage paths and use an unused
+output directory. Pass `--payload-archive` and `--output-dir` explicitly;
+configuration defaults describe the maintainer's workstation. The required
+input archive SHA-256 is
+`acadb97f1d35a00bcb6098262e80543ce37f3c53028ec5d9e33ae13a780ae57e`.
 
 Alpha.12 is the published release. Its existing EXE packages the accepted
 Line continuation and circular Wire segments. The alpha.11 EXE and manifest
-are retained under `C:/projects/ustatic/dist/0.1.0-alpha.11/` with its manual
-installer acceptance. Each candidate directory records its own EXE, manifest
+are retained in external versioned storage with its manual installer acceptance. Each candidate directory records its own EXE, manifest
 and bundled source snapshot.
 
 UniStation comes from the current UniStation/ source tree. Only AxisFlow is

@@ -28,6 +28,13 @@ def passed():
     report["cases"].append({"name": case, "status": "passed"})
 
 
+def adopt(document, *planned):
+    """Replace planned identifiers with the Name Draft assigned at creation."""
+    stored = {level.name: level for level in levels.read_table(document)[1]}
+    found = [stored[level.name] for level in planned]
+    return found[0] if len(found) == 1 else tuple(found)
+
+
 def edit_level(level):
     baseline = levels.read_table(doc)
     records = tuple(level if entry.identifier == level.identifier else entry for entry in baseline[1])
@@ -72,6 +79,7 @@ try:
     unselectable.ViewObject.Selectable = False
     contour = levels.Level("contour", "Contour")
     levels.save_table(doc, (None, None), (levels.DEFAULT_LEVEL, contour))
+    base, contour = adopt(doc, levels.DEFAULT_LEVEL, contour)
     levels.assign_elements(doc, levels.read_table(doc), (visible, hidden, unselectable), contour.identifier)
     manager = levels_gui.LevelDialog(doc, Gui.getMainWindow())
     for column in (levels_gui.DISPLAY, levels_gui.FREEZE, levels_gui.LOCK, levels_gui.PLOT):
@@ -147,7 +155,7 @@ try:
     edit_level(contour)
     check_view(visible, True, True)
     check_view(hidden, False, True)
-    edit_level(replace(levels.DEFAULT_LEVEL, global_freeze=True))
+    edit_level(replace(base, global_freeze=True))
     check_view(implicit, False, False)
     check_view(visible, True, True)
     assert levels.element_level_id(implicit) is None
@@ -178,8 +186,8 @@ try:
         else:
             raise AssertionError("Placement did not check the active level")
         assert attributes.level_choices(doc)[1].identifier == contour.identifier
-    attributes.set_active_level(doc, levels.DEFAULT_ID)
-    assert attributes.placement_level_id(doc) == levels.DEFAULT_ID
+    attributes.set_active_level(doc, base.identifier)
+    assert attributes.placement_level_id(doc) == base.identifier
     passed()
 
     case = "Assignment and FCStd reopen preserve native and individual view state"
@@ -187,8 +195,12 @@ try:
     levels.assign_elements(doc, baseline, (implicit,), contour.identifier)
     check_view(implicit, False, False)
     doc.undo()
+    Gui.updateGui()
     check_view(implicit, True, True)
     doc.redo()
+    # Group returning to the frozen layer lets Draft rewrite Visibility and
+    # Selectable. VisibilityObserver corrects that from QTimer(0).
+    Gui.updateGui()
     check_view(implicit, False, False)
     names = [obj.Name for obj in (visible, hidden, unselectable, implicit)]
     path = run_dir / "level-visibility.FCStd"
@@ -197,6 +209,8 @@ try:
     document_name = None
     doc = App.openDocument(str(path))
     document_name = doc.Name
+    # Opening the document schedules the same deferred enforce.
+    Gui.updateGui()
     visible, hidden, unselectable, implicit = [doc.getObject(name) for name in names]
     for obj in (visible, hidden, unselectable, implicit):
         check_view(obj, False, False)

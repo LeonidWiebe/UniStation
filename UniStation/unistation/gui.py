@@ -60,6 +60,66 @@ def cancel():
         _session.cancel()
 
 
+def _report_cleanup_error(exc):
+    """Report a cleanup failure without replacing the operation error."""
+    App.Console.PrintWarning(tr(
+        'UniStation: cleanup after the failed operation was incomplete: {0}'
+    ).format(str(exc)) + "\n")
+
+
+def abort_failed_operation(document):
+    """Report an abort failure so the caller can re-raise the operation error."""
+    try:
+        document.abortTransaction()
+    except Exception as exc:
+        _report_cleanup_error(exc)
+
+
+def remove_created_objects(document, existing):
+    """Delete objects added by a failed operation with Undo disabled."""
+    try:
+        objects = document.Objects
+    except Exception as exc:
+        _report_cleanup_error(exc)
+        return
+    # Store names before removing objects because a removal may invalidate
+    # another object's Python wrapper.
+    names = []
+    for obj in objects:
+        try:
+            name = obj.Name
+        except Exception as exc:
+            _report_cleanup_error(exc)
+            continue
+        if name not in existing:
+            names.append(name)
+    for name in reversed(names):
+        try:
+            if document.getObject(name) is not None:
+                document.removeObject(name)
+        except Exception as exc:
+            _report_cleanup_error(exc)
+
+
+def restore_placements(document, snapshot):
+    """Restore the surviving objects from the failed Move's preview snapshot."""
+    restored = False
+    for name, obj, placement, _shape in snapshot:
+        try:
+            current = document.getObject(name)
+            if current is obj and current.Placement != placement:
+                current.Placement = App.Placement(placement)
+                restored = True
+        except Exception as exc:
+            _report_cleanup_error(exc)
+    if not restored:
+        return
+    try:
+        document.recompute()
+    except Exception as exc:
+        _report_cleanup_error(exc)
+
+
 class Backend:
     tolerance = 1e-7
 
@@ -71,54 +131,71 @@ class Backend:
         self.active_color_index = active_color_index
         self.active_line_style = active_line_style
         self.active_line_weight = active_line_weight
-        preview_rgb = (1.0, 0.65, 0.1)
-        preview_pattern = None
-        preview_width = None
-        # Resolve read-only display values before acquiring scenegraph resources.
-        # Move/Copy do not supply active attributes and retain their ghost styling.
-        if active_color_index is not None:
-            from unistation.palette import colors_for_display
-            _palette, colors = colors_for_display(self.doc)
-            preview_rgb = tuple(channel / 255.0 for channel in colors[active_color_index])
-        if active_line_style is not None:
-            # Same masks as FreeCAD's ViewProviderPartExt::DrawStyle.
-            preview_pattern = _LINE_PATTERNS[active_line_style]
-        if active_line_weight is not None:
-            from unistation.line_weights import widths_for_display
-            _table, widths = widths_for_display(self.doc)
-            preview_width = widths[active_line_weight]
-        self.name = self.doc.Name
-        self.view = Gui.activeDocument().activeView()
-        self.graph = self.view.getSceneGraph()
-        self.graph.ref()
-        self.node = coin.SoSeparator()
-        color = coin.SoBaseColor()
-        color.rgb = preview_rgb
-        self.preview_color = color
-        self.preview_style = None
-        self.coords = coin.SoCoordinate3()
-        self.lines = coin.SoLineSet()
-        self.lines.numVertices.setValue(0)
-        self._wire_guides = None
-        self.node.addChild(color)
-        if preview_pattern is not None or preview_width is not None:
-            draw_style = coin.SoDrawStyle()
-            draw_style.style = coin.SoDrawStyle.LINES
-            if preview_pattern is not None:
-                draw_style.linePattern = preview_pattern
-            if preview_width is not None:
-                draw_style.lineWidth = preview_width
-            self.node.addChild(draw_style)
-            self.preview_style = draw_style
-        self.node.addChild(self.coords)
-        self.node.addChild(self.lines)
-        self.graph.addChild(self.node)
-        self.timer = QtCore.QTimer()
-        self.timer.setInterval(100)
-        self.timer.timeout.connect(self.guard)
         self.panel = None
         self.closed = False
-        Gui.addDocumentObserver(self)
+        self.graph = None
+        self.node = None
+        self.timer = None
+        self.preview_color = None
+        self.preview_style = None
+        self.coords = None
+        self.lines = None
+        self._wire_guides = None
+        self._graph_held = False
+        self._node_attached = False
+        self._observing = False
+        try:
+            preview_rgb = (1.0, 0.65, 0.1)
+            preview_pattern = None
+            preview_width = None
+            # Resolve read-only display values before acquiring scenegraph resources.
+            # Move/Copy do not supply active attributes and retain their ghost styling.
+            if active_color_index is not None:
+                from unistation.palette import colors_for_display
+                _palette, colors = colors_for_display(self.doc)
+                preview_rgb = tuple(channel / 255.0 for channel in colors[active_color_index])
+            if active_line_style is not None:
+                # Same masks as FreeCAD's ViewProviderPartExt::DrawStyle.
+                preview_pattern = _LINE_PATTERNS[active_line_style]
+            if active_line_weight is not None:
+                from unistation.line_weights import widths_for_display
+                _table, widths = widths_for_display(self.doc)
+                preview_width = widths[active_line_weight]
+            self.name = self.doc.Name
+            self.view = Gui.activeDocument().activeView()
+            # Build the preview node and timer before taking a scene reference.
+            self.node = coin.SoSeparator()
+            color = coin.SoBaseColor()
+            color.rgb = preview_rgb
+            self.preview_color = color
+            self.coords = coin.SoCoordinate3()
+            self.lines = coin.SoLineSet()
+            self.lines.numVertices.setValue(0)
+            self.node.addChild(color)
+            if preview_pattern is not None or preview_width is not None:
+                draw_style = coin.SoDrawStyle()
+                draw_style.style = coin.SoDrawStyle.LINES
+                if preview_pattern is not None:
+                    draw_style.linePattern = preview_pattern
+                if preview_width is not None:
+                    draw_style.lineWidth = preview_width
+                self.node.addChild(draw_style)
+                self.preview_style = draw_style
+            self.node.addChild(self.coords)
+            self.node.addChild(self.lines)
+            self.timer = QtCore.QTimer()
+            self.timer.setInterval(100)
+            self.timer.timeout.connect(self.guard)
+            self.graph = self.view.getSceneGraph()
+            self.graph.ref()
+            self._graph_held = True
+            self.graph.addChild(self.node)
+            self._node_attached = True
+            Gui.addDocumentObserver(self)
+            self._observing = True
+        except Exception:
+            self.close()
+            raise
 
     def slotDeletedDocument(self, document):
         # Gui emits this before deleting the view and its Coin graph.
@@ -259,10 +336,17 @@ class Backend:
             raise RuntimeError(tr('The original document/view is no longer active'))
         # Read again before commit even if a queued toolbar refresh has not run.
         self.refresh_active_attributes()
-        from unistation.attributes import active_level_sources, placement_level_id, set_element_level_sources
-        from unistation.levels import set_element_level
+        from unistation.attributes import (
+            COLOR_SOURCE, STYLE_SOURCE, WEIGHT_SOURCE,
+            active_level_sources, placement_level_id, set_element_level_sources,
+        )
+        from unistation.levels import capture_element, finish_membership
         level_id = placement_level_id(self.doc)
         sources = active_level_sources(self.doc)
+        # Read immediately before the transaction: abortTransaction does not
+        # remove objects when Undo is off, and the Draft factory may have added
+        # one before it raised.
+        existing = {obj.Name for obj in self.doc.Objects} if not self.doc.UndoMode else None
         self.doc.openTransaction(title)
         try:
             obj = factory()
@@ -280,12 +364,23 @@ class Backend:
             if self.active_line_weight is not None:
                 from unistation.line_weights import apply_in_transaction
                 apply_in_transaction(self.doc, obj, self.active_line_weight)
-            if level_id is not None:
-                set_element_level(obj, level_id)
             set_element_level_sources(obj, sources)
+            # Capture after the explicit attributes and before Draft Group
+            # overwrites LineColor, DrawStyle, LineWidth and Visibility.
+            # Only a field this command set, and not By Level, replaces a saved value.
+            edited = 0
+            if self.active_color_index is not None and not (sources & COLOR_SOURCE):
+                edited |= COLOR_SOURCE
+            if self.active_line_style is not None and not (sources & STYLE_SOURCE):
+                edited |= STYLE_SOURCE
+            if self.active_line_weight is not None and not (sources & WEIGHT_SOURCE):
+                edited |= WEIGHT_SOURCE
+            finish_membership(self.doc, obj, level_id, capture_element(obj), sources, edited)
             self.doc.commitTransaction()
         except Exception:
-            self.doc.abortTransaction()
+            abort_failed_operation(self.doc)
+            if existing is not None:
+                remove_created_objects(self.doc, existing)
             raise
         from unistation.operation_selection import finish
         finish(self.doc, [obj])
@@ -332,20 +427,39 @@ class Backend:
         self.create_geometry(tr('UniStation Arc'), lambda: Draft.make_circle(
             edge, placement=App.Placement(App.Vector(), self.circle_rotation), face=False))
 
+    def _cleanup_step(self, action):
+        """Run one release step. A failure is reported and does not stop the others."""
+        try:
+            action()
+        except Exception as exc:
+            _report_cleanup_error(exc)
+            return False
+        return True
+
     def close(self):
         global _session
         if self.closed:
             return
         self.closed = True
-        self.timer.stop()
-        Gui.removeDocumentObserver(self)
-        try:
-            self.graph.removeChild(self.node)
-        finally:
-            self.graph.unref()
+        timer = getattr(self, "timer", None)
+        if timer is not None:
+            self._cleanup_step(timer.stop)
+        if getattr(self, "_observing", False):
+            if self._cleanup_step(lambda: Gui.removeDocumentObserver(self)):
+                self._observing = False
+        if getattr(self, "_node_attached", False) and self.graph is not None:
+            node = self.node
+            if self._cleanup_step(lambda: self.graph.removeChild(node)):
+                self._node_attached = False
+        if getattr(self, "_graph_held", False) and self.graph is not None:
+            if self._cleanup_step(self.graph.unref):
+                self._graph_held = False
+        if _session is not None and getattr(_session, "backend", None) is self:
             _session = None
-            if self.panel is not None:
-                Gui.Control.closeDialog()
+        panel = getattr(self, "panel", None)
+        form = getattr(panel, "form", None) if panel is not None else None
+        if _dialog_shows_form(form):
+            self._cleanup_step(Gui.Control.closeDialog)
 
 
 def key_hint(axisflow, action):
@@ -432,6 +546,66 @@ class Panel:
         return False
 
 
+def _content_widgets(content):
+    """Normalize getDialogContent() to QWidget items without assuming a list."""
+    if content is None:
+        return ()
+    if isinstance(content, (list, tuple)):
+        return tuple(content)
+    return (content,)
+
+
+def _dialog_shows_form(form):
+    """True when the active task shows this command's form widget.
+
+    activeDialog() is only a bool. activeTaskDialog() is a different Python
+    wrapper on every call, so ownership is the form QWidget from
+    getDialogContent(), either as that widget or as its contained form.
+    """
+    if form is None:
+        return False
+    try:
+        if not Gui.Control.activeDialog():
+            return False
+        dialog = Gui.Control.activeTaskDialog()
+        content = None if dialog is None else dialog.getDialogContent()
+    except Exception as exc:
+        _report_cleanup_error(exc)
+        return False
+    try:
+        from shiboken6 import getCppPointer
+    except ImportError:
+        try:
+            from shiboken2 import getCppPointer
+        except ImportError:
+            getCppPointer = None
+
+    for widget in _content_widgets(content):
+        if widget is form:
+            return True
+        if not isinstance(widget, QtWidgets.QWidget):
+            continue
+        try:
+            if widget.isAncestorOf(form):
+                return True
+            if getCppPointer is not None and getCppPointer(widget) == getCppPointer(form):
+                return True
+        except (RuntimeError, TypeError):
+            continue
+    return False
+
+
+def _release_failed_start(backend, session):
+    """Release this failed command while preserving the original start error."""
+    try:
+        if session is not None:
+            session.cancel()
+        elif backend is not None:
+            backend.close()
+    except Exception as exc:
+        _report_cleanup_error(exc)
+
+
 def start(kind="line"):
     global _session
     if kind not in ("line", "wire", "circle", "arc", "move", "copy"):
@@ -469,29 +643,64 @@ def start(kind="line"):
     import WorkingPlane
     wp = WorkingPlane.get_working_plane()
     AxisFlow.setPlane(wp.u, wp.v, wp.axis)
-    if is_transform:
-        backend = TransformBackend(AxisFlow, objects)
-    else:
-        backend = Backend(AxisFlow, active_color_index=active_index,
-                          active_line_style=active_style, active_line_weight=active_weight)
-    session_type = {"line": LineSession, "wire": WireSession,
-                    "circle": CircleSession, "arc": ArcSession,
-                    "move": TransformSession, "copy": TransformSession}[kind]
-    options = {}
-    if is_transform:
-        options["copy"] = kind == "copy"
-    if kind in ("circle", "arc"):
-        backend.circle_rotation = App.Rotation(wp.u, wp.v, wp.axis, "ZXY")
-        options["normal"] = tuple(wp.axis)
-    _session = session_type(backend, AxisFlow, origin=App.Vector(wp.position), **options)
+    backend = None
+    session = None
     try:
-        backend.panel = Panel(AxisFlow, _session)
+        if is_transform:
+            backend = TransformBackend(AxisFlow, objects)
+        else:
+            backend = Backend(AxisFlow, active_color_index=active_index,
+                              active_line_style=active_style, active_line_weight=active_weight)
+        session_type = {"line": LineSession, "wire": WireSession,
+                        "circle": CircleSession, "arc": ArcSession,
+                        "move": TransformSession, "copy": TransformSession}[kind]
+        options = {}
+        if is_transform:
+            options["copy"] = kind == "copy"
+        if kind in ("circle", "arc"):
+            backend.circle_rotation = App.Rotation(wp.u, wp.v, wp.axis, "ZXY")
+            options["normal"] = tuple(wp.axis)
+        session = session_type(backend, AxisFlow, origin=App.Vector(wp.position), **options)
+        _session = session
+        backend.panel = Panel(AxisFlow, session)
         Gui.Control.showDialog(backend.panel)
         backend.timer.start()
-        _session.start()
+        session.start()
     except Exception:
-        cancel()
+        _release_failed_start(backend, session)
         raise
+
+
+def _console_warning(text):
+    App.Console.PrintWarning(text)
+
+
+def _console_error(text):
+    App.Console.PrintError(text)
+
+
+def _console_log(text):
+    App.Console.PrintLog(text)
+
+
+def _report_start_failure(exc, warning=False, log_traceback=False):
+    """Show the startup refusal. The console category stays warning or error."""
+    message = str(exc)
+    try:
+        Gui.getMainWindow().statusBar().showMessage(message, 8000)
+    except Exception as status_exc:
+        _report_cleanup_error(status_exc)
+    text = "UniStation: " + message + "\n"
+    if warning:
+        _console_warning(text)
+    else:
+        _console_error(text)
+    if log_traceback:
+        import traceback
+        trace = traceback.format_exc()
+        if not trace.endswith("\n"):
+            trace += "\n"
+        _console_log(trace)
 
 
 def _activate_input(kind):
@@ -500,10 +709,9 @@ def _activate_input(kind):
     try:
         start(kind)
     except LevelUnavailableError as exc:
-        Gui.getMainWindow().statusBar().showMessage(str(exc), 8000)
-        App.Console.PrintWarning("UniStation: " + str(exc) + "\n")
+        _report_start_failure(exc, warning=True)
     except Exception as exc:
-        App.Console.PrintError("UniStation: " + str(exc) + "\n")
+        _report_start_failure(exc, log_traceback=True)
 
 
 class LineCommand:

@@ -67,8 +67,12 @@ class UniStationWorkbench(Gui.Workbench):
         activate_level_ui()
         from unistation.toolbar_titles import activate as activate_titles
         activate_titles()
+        from unistation.layer_recovery_gui import activate as activate_recovery
+        activate_recovery()
 
     def Deactivated(self):
+        from unistation.layer_recovery_gui import deactivate as deactivate_recovery
+        deactivate_recovery()
         from unistation.coordinate_input import deactivate as deactivate_coordinates
         deactivate_coordinates()
         from unistation.snapping import deactivate as deactivate_snapping

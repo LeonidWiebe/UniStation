@@ -1,12 +1,11 @@
-# Current status — 25 November 2026
+# Current status — 12 December 2026
 
 Alpha.12 is the published prerelease, with Line continuation and exact circular
 Wire segments, toolbar-width restoration, FreeCAD/Windows icons and updated
 uninstall behavior. [Release notes](release-v0.1.0-alpha.12.md).
 
-Line and Wire feature checks passed in the recorded targeted/manual scope.
-The prior alpha.11 installer has manual acceptance; the new alpha.12 EXE still
-needs its own installation/installed-feature smoke check. [Testing](testing.md).
+Line and Wire passed targeted feature checks. The 2 December manual alpha.12 smoke check passed installation, shortcut
+launch, Line and Wire in the recorded scope. [Testing](testing.md).
 
 Implemented: drawing and supported whole-object Move/Copy, FCStd layers and
 modeless manager, assignment, persistent ByLayer attributes, Global Display /
@@ -19,6 +18,29 @@ tested in 1.1.1; alpha.12 has not received a complete 1.1.1 regression. Feature
 acceptance, static package inspection and installer execution are separate.
 [Testing](testing.md).
 
+## Local alpha.13 candidate — 8 December 2026
+
+The accepted post-audit working sources are packaged in a new local Windows
+candidate. [Changes and limits](release-v0.1.0-alpha.13.md) ·
+[Draft Layer workflow](layers-draft.md). Prior source checks retain their scope.
+The alpha.13 installer passed manual testing on 8 December in the recorded
+scope; individual steps and the environment were not listed. Full regression
+and every installed-feature scenario are not claimed. This documentation
+update did not repeat those runs.
+[Acceptance](testing.md).
+Alpha.12 remains the published release.
+
+## Working changes after alpha.12
+
+The local `work/audit-step1` checkout uses native Draft Layer membership.
+UniStation keeps each element’s own appearance separately. On return from Draft,
+it restores that appearance automatically by default, with an option to ask
+when the two appearances differ. Integration passed 39/39, recovery 14/14 and
+the workflow through Settings and Draft 7/7 in FreeCAD 1.1.4. The local checkout
+also has accepted fixes for command startup failures, rollback with Undo disabled
+and TEST-003/004. [Layer workflow acceptance](testing.md) ·
+[Testing status](testing.md).
+
 ## Known limits
 
 | Area | Limit |
@@ -29,9 +51,17 @@ acceptance, static package inspection and installer execution are separate.
 | Circle lifecycle / AF-002 | Historical native access violation during lifecycle checks remains unresolved; ownership was not established. Finish/cancel Circle before switching documents/workbenches as a precaution, not a proven fix. |
 | Reset / key-in | Corrected right-click Reset has no separate complete acceptance; earlier coordinate-entry/focus scenarios remain open. AxisFlow is primary point input. |
 | Palette / Locate | Earlier Undo/failure/read-only, JSON validation and compound-click observations remain recorded; publication does not establish their resolution. |
-| TEST-003/004 | Legacy GUI assertions/doubles require separate work. Publishing them is not evidence of passing. |
-| Installation | Alpha.6 installation/launch/uninstall and alpha.11 installer manual checks passed in their recorded scope. The new alpha.12 package smoke remains pending. Complete regression and forced failure recovery are not certified. EXE is unsigned; Addon Manager delivery is not provided. |
+| TEST-003/004 | Test fixes accepted in the local `work/audit-step1` checkout. Unit results were 77/77 and 9/9, with three targeted Qt scenarios passing. |
+| Installation | Alpha.12 installation, launch from its shortcut, Line and Wire passed a manual check on 2 December. Earlier installer checks retain their recorded scope. Complete regression and forced failure recovery remain open. The EXE is unsigned. Addon Manager delivery remains a future step. |
 
-Next work is local project configuration and search paths, then external layer
-libraries. Cells/shared cells, a references manager and saved views are planned.
+FIX-002 adds support for eligible objects in ordinary FreeCAD groups, including
+objects that also belong to a Draft Layer. The working checkout passed targeted
+acceptance. [Acceptance](testing.md).
+
+These changes were merged into the working checkout on 12 December after
+the alpha.13 build. Existing installers were not rebuilt or republished.
+The next audit package is FIX-003, closing a Wire with an arc at two vertices.
+PDF work is deferred until the drawing workflow needs printing.
+Project configuration, external layer libraries, cells, references and saved
+views remain planned. [Development workflow](development.md).
 The project is currently a workbench; a future FreeCAD fork is possible.

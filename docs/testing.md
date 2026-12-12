@@ -1,7 +1,19 @@
 # Testing status — alpha.12
 
-Static inspection, automated execution and manual acceptance are separate.
-No new tests or applications were run as part of this publication.
+Updated 12 December 2026. Static inspection, automated execution and manual
+acceptance are recorded separately.
+
+## Local alpha.13 candidate — 8 December 2026
+
+The accepted post-audit working sources are packaged in a new local Windows
+candidate. [Changes and limits](release-v0.1.0-alpha.13.md) ·
+[Draft Layer workflow](layers-draft.md). Prior source checks retain their scope.
+The alpha.13 installer passed manual testing on 8 December in the recorded
+scope; individual steps and the environment were not listed. Full regression
+and every installed-feature scenario are not claimed. This documentation
+update did not repeat those runs.
+[Acceptance](#local-checkout-after-alpha12).
+Alpha.12 remains the published release.
 
 ## Prior targeted feature checks, 25 November 2026
 
@@ -24,10 +36,24 @@ inspection covers 127 payload files, 59 current UniStation source files,
 Reading the executable as an archive/PE does not execute setup or uninstall.
 
 The alpha.11 installer passed manual testing on 24 November in the recorded
-scope. A short smoke check of the new alpha.12 EXE remains pending: installation,
-FreeCAD 1.1.4 GUI launch through its shortcut, and installed Line/Wire features.
+scope. The 2 December manual alpha.12 smoke check passed
+covering installation, shortcut launch, and the installed Line and Wire commands.
 No full regression, /S coverage, forced cleanup/recovery or all DPI/icon variants
 are claimed. [Scenario](../packaging/installer/USER-CHECK.md).
+
+## Local checkout after alpha.12
+
+- TEST-003/004 passed 77/77 axisflow-core, 9/9 CircleResultTests and 3/3 targeted
+  Qt scenarios. [Review](#local-checkout-after-alpha12).
+- With Undo disabled, rollback passed 6/6 Qt scenarios. Command startup failure
+  handling passed 5/5. [Rollback](#local-checkout-after-alpha12) ·
+  [Startup failures](#local-checkout-after-alpha12).
+- Draft Layer integration passed 39/39, appearance recovery 14/14, and the agreed
+  Settings/FCStd workflow 7/7 in FreeCAD 1.1.4. [Workflow acceptance](#local-checkout-after-alpha12).
+
+- FIX-002 passed eight distinct macro scenarios across targeted runs and
+  one separate Qt rejection scenario. The earlier combined-run crash
+  was not reproduced in the isolated dependency scenario. [Acceptance](#local-checkout-after-alpha12).
 
 ## Earlier results and limits
 
@@ -35,10 +61,13 @@ Earlier revisions operated in FreeCAD 1.1.1 and 1.1.3; recent feature checks
 used 1.1.4. A complete alpha.12 run across 1.1.1–1.1.4 is not established.
 The alpha.4 allowlisted unit run had 58/67 passing, 5 failures and 4 errors in
 legacy Circle/Arc tests. It is a historical result, not a fresh alpha.12 run.
-[Historical report](alpha4-unit-result.json). TEST-003/004 and the recorded
-Circle lifecycle, Reset, Palette/Locate and key-in limitations remain open.
+[Historical report](alpha4-unit-result.json). The recorded Circle lifecycle,
+Reset, Palette/Locate and key-in limitations remain open.
 [Status](status.md).
 
 Further automated checks require explicit approval for a concrete set and
 declaration of whether FreeCAD/GUI will run. A completed earlier acceptance
 does not authorize a new run.
+
+The 12 December merge used static syntax and content checks only. The accepted
+FIX-002 results above retain their original scope; no new runtime run is claimed.

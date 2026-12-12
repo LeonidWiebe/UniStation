@@ -108,7 +108,8 @@ class ChangeAttributesTask(ResettableCommand):
         layout.addWidget(self.fields)
         self.layer = QtWidgets.QComboBox(self.fields)
         for level in records:
-            self.layer.addItem(_color_icon(self.colors[level.color_index]), level.name, level.identifier)
+            rgb = level.line_color if level.color_index is None else self.colors[level.color_index]
+            self.layer.addItem(_color_icon(rgb), level.name, level.identifier)
         self.initial_layer = self.layer.findData(active.identifier)
         self.layer.setCurrentIndex(self.initial_layer)
         self.layer.currentIndexChanged.connect(self.changed)

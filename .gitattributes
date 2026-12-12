@@ -6,3 +6,4 @@
 .gitattributes text eol=lf
 LICENSE text eol=lf
 *.qm binary
+packaging/git-hooks/* text eol=lf

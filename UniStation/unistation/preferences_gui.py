@@ -27,6 +27,8 @@ class PreferencesDialog(QtWidgets.QDialog):
         self.category.setData(0, QtCore.Qt.UserRole, 0)
         self.operations_category = QtWidgets.QTreeWidgetItem(self.categories)
         self.operations_category.setData(0, QtCore.Qt.UserRole, 1)
+        self.layers_category = QtWidgets.QTreeWidgetItem(self.categories)
+        self.layers_category.setData(0, QtCore.Qt.UserRole, 2)
         self.pages = QtWidgets.QStackedWidget(splitter)
         page = QtWidgets.QWidget()
         self.pages.addWidget(page)
@@ -86,6 +88,28 @@ class PreferencesDialog(QtWidgets.QDialog):
         operations_note.setWordWrap(True)
         operations_layout.addWidget(operations_note)
         operations_layout.addStretch()
+
+        layers_page = QtWidgets.QWidget()
+        self.pages.addWidget(layers_page)
+        layers_layout = QtWidgets.QVBoxLayout(layers_page)
+        layers_heading = translated_label("Layers")
+        layers_heading.setFont(font)
+        layers_layout.addWidget(layers_heading)
+        self.recovery = QtWidgets.QComboBox()
+        self.recovery.setObjectName("unistation_appearance_recovery")
+        self.recovery.addItem("", preferences.AUTOMATIC)
+        self.recovery.addItem("", preferences.ASK)
+        self.recovery_label = translated_label("Return from Draft")
+        self.recovery_label.setBuddy(self.recovery)
+        recovery_form = QtWidgets.QFormLayout()
+        recovery_form.addRow(self.recovery_label, self.recovery)
+        layers_layout.addLayout(recovery_form)
+        self.recovery_note = translated_label(
+            "When UniStation is activated, saved appearance and By Level values are applied "
+            "from the current Draft layer. Asking shows one choice for each document entry.")
+        self.recovery_note.setWordWrap(True)
+        layers_layout.addWidget(self.recovery_note)
+        layers_layout.addStretch()
         self.categories.currentItemChanged.connect(self.select_category)
         self.categories.setCurrentItem(self.category)
         splitter.setStretchFactor(0, 0)
@@ -102,12 +126,16 @@ class PreferencesDialog(QtWidgets.QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self.retranslate()
+        self.recovery.setCurrentIndex(self.recovery.findData(preferences.appearance_recovery()))
 
     def retranslate(self):
         self.category.setText(0, tr("Mouse Settings"))
         self.operations_category.setText(0, tr("Operations"))
+        self.layers_category.setText(0, tr("Layers"))
         self.right_button.setItemText(0, tr("Default action"))
         self.right_button.setItemText(1, tr("Reset"))
+        self.recovery.setItemText(0, tr("Restore appearance automatically"))
+        self.recovery.setItemText(1, tr("Ask when appearance differs"))
 
     def select_category(self, current, previous):
         if current is not None:
@@ -120,7 +148,9 @@ class PreferencesDialog(QtWidgets.QDialog):
 
     def apply(self):
         try:
-            preferences.save_settings(self.right_button.currentData(), self.auto_select.isChecked())
+            preferences.save_settings(
+                self.right_button.currentData(), self.auto_select.isChecked(),
+                self.recovery.currentData())
         except Exception as exc:
             QtWidgets.QMessageBox.critical(
                 self, tr("UniStation Settings"),
@@ -137,7 +167,7 @@ class PreferencesCommand:
     def GetResources(self):
         return {
             "MenuText": QT_TRANSLATE_NOOP("UniStation_Preferences", "Settings..."),
-            "ToolTip": QT_TRANSLATE_NOOP("UniStation_Preferences", "Configure UniStation mouse and operation settings"),
+            "ToolTip": QT_TRANSLATE_NOOP("UniStation_Preferences", "Configure UniStation mouse, operation and layer settings"),
         }
 
     def IsActive(self):

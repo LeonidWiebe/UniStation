@@ -72,7 +72,8 @@
     "numeric_unit_suffix_limit",
     "transaction_rollback",
     "workbench_switches",
-    "close_document"
+    "close_document",
+    "command_start_failures"
   ],
   "deferred_qt": [
     {

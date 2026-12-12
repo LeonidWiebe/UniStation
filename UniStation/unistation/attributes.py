@@ -163,29 +163,64 @@ def level_appearance_changes(document, targets):
             raise PaletteError(tr('Open the document in FreeCAD with a graphical view to update inherited attributes.'))
         if sources & COLOR_SOURCE:
             palette._require_view(obj)
-            palette._require_color_properties(obj)
-            if palette._color_mode(obj) != palette.MODE_INDEX:
-                raise PaletteError(tr('The inherited color of {} is damaged.').format(obj.Label))
-            old_index = palette._require_index(obj)
-            changes.extend((
-                AppearanceChange(obj, palette.INDEX_PROPERTY, (old_index, 0, 255, 1),
-                                 (level.color_index, 0, 255, 1)),
-                AppearanceChange(view, "LineColor", view.LineColor, palette._line_color(colors[level.color_index])),
-            ))
-        if sources & STYLE_SOURCE:
+            # Missing color properties are a native element. A complete
+            # DirectRGB keeps its mode and index. Only a complete
+            # PaletteIndex is rewritten. A partial or mistyped set fails
+            # for both a native layer and an indexed layer.
+            color_names = (
+                palette.MODE_PROPERTY, palette.INDEX_PROPERTY, palette.EDITOR_MODE_PROPERTY)
+            mode = None
+            if any(name in obj.PropertiesList for name in color_names):
+                palette._require_color_properties(obj)
+                mode = palette._color_mode(obj)
+                if mode not in (palette.MODE_DIRECT, palette.MODE_INDEX):
+                    raise PaletteError(tr('The inherited color of {} is damaged.').format(obj.Label))
+            if level.color_index is None:
+                if level.line_color is not None:
+                    changes.append(AppearanceChange(
+                        view, "LineColor", view.LineColor, palette._line_color(level.line_color)))
+            elif mode == palette.MODE_INDEX:
+                old_index = palette._require_index(obj)
+                changes.extend((
+                    AppearanceChange(obj, palette.INDEX_PROPERTY, (old_index, 0, 255, 1),
+                                     (level.color_index, 0, 255, 1)),
+                    AppearanceChange(view, "LineColor", view.LineColor,
+                                     palette._line_color(colors[level.color_index])),
+                ))
+            else:
+                changes.append(AppearanceChange(
+                    view, "LineColor", view.LineColor,
+                    palette._line_color(colors[level.color_index])))
+        if sources & STYLE_SOURCE and level.line_style is not None:
             style = LINE_STYLES[level.line_style]
             _require_line_style(view, style)
             changes.append(AppearanceChange(view, "DrawStyle", view.DrawStyle, style))
         if sources & WEIGHT_SOURCE:
-            if ("LineWidth" not in view.PropertiesList or line_weights.INDEX not in obj.PropertiesList
-                    or view.getTypeIdOfProperty("LineWidth") != "App::PropertyFloatConstraint"
-                    or obj.getTypeIdOfProperty(line_weights.INDEX) != "App::PropertyIntegerConstraint"):
+            if ("LineWidth" not in view.PropertiesList
+                    or view.getTypeIdOfProperty("LineWidth") != "App::PropertyFloatConstraint"):
                 raise PaletteError(tr('The inherited line weight of {} is damaged.').format(obj.Label))
-            old_index = line_weights.require_index(getattr(obj, line_weights.INDEX))
-            changes.extend((
-                AppearanceChange(obj, line_weights.INDEX, (old_index, 0, 31, 1), (level.weight_index, 0, 31, 1)),
-                AppearanceChange(view, "LineWidth", view.LineWidth, widths[level.weight_index]),
-            ))
+            index_name = line_weights.INDEX
+            previous_name = line_weights.PREVIOUS_EDITOR_MODE
+            names = obj.PropertiesList
+            has_weight = index_name in names or previous_name in names
+            if has_weight and (index_name not in names or previous_name not in names
+                    or obj.getTypeIdOfProperty(index_name) != "App::PropertyIntegerConstraint"
+                    or obj.getTypeIdOfProperty(previous_name) != "App::PropertyInteger"):
+                raise PaletteError(tr('The inherited line weight of {} is damaged.').format(obj.Label))
+            if level.weight_index is not None and has_weight:
+                old_index = line_weights.require_index(getattr(obj, index_name))
+                changes.extend((
+                    AppearanceChange(obj, index_name, (old_index, 0, 31, 1),
+                                     (level.weight_index, 0, 31, 1)),
+                    AppearanceChange(view, "LineWidth", view.LineWidth, widths[level.weight_index]),
+                ))
+            elif level.weight_index is None:
+                if level.line_width is not None:
+                    changes.append(AppearanceChange(
+                        view, "LineWidth", view.LineWidth, level.line_width))
+            else:
+                changes.append(AppearanceChange(
+                    view, "LineWidth", view.LineWidth, widths[level.weight_index]))
     return [change for change in changes if change.before != change.after]
 
 
@@ -305,12 +340,10 @@ def level_choices(document):
 
 
 def placement_level_id(document):
-    from unistation.levels import LevelUnavailableError, read_table, require_unlocked_level
+    from unistation.levels import LevelUnavailableError, available_levels, require_unlocked_level
 
     same_document(document)
-    _table, records = read_table(document)
-    if records is None:
-        return None
+    records = available_levels(document)
     level = _selected_level(document, records)
     require_unlocked_level(level)
     if not level.available_for_drawing:
@@ -320,12 +353,14 @@ def placement_level_id(document):
 
 
 def _selected_level(document, records):
-    from unistation.levels import DEFAULT_ID
+    from unistation.levels import default_id
 
     obj = settings_object(document)
-    identifier = getattr(obj, ACTIVE_LEVEL, DEFAULT_ID)
+    identifier = getattr(obj, ACTIVE_LEVEL, None) if obj is not None else None
     lookup = {level.identifier: level for level in records}
-    return lookup.get(identifier, lookup[DEFAULT_ID])
+    if identifier in lookup:
+        return lookup[identifier]
+    return lookup[default_id(records)]
 
 
 def set_active_level(document, identifier):

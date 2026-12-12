@@ -1,5 +1,25 @@
 # Changes
 
+## Working changes after alpha.13 — 2026-12-12
+
+- Accept supported elements in ordinary and nested groups for Move/Copy and
+  attribute/layer operations, retaining spatial-container and dependency guards.
+- Display a native Draft layer RGB color in Change Attributes when no palette
+  index is assigned. Keep copies of individual elements outside ordinary groups.
+- Merge the accepted FIX-002 macros and update the rejection fixture to App::Part.
+- Existing alpha.13 and published alpha.12 installers are unchanged.
+
+## v0.1.0-alpha.13 — local candidate, 2026-12-08
+
+- Use native Draft Layer membership, preserve own appearance separately and
+  restore it on return from Draft automatically or after asking in Settings.
+- Clean up acquired resources after command startup failures; attempt operation
+  rollback with Undo disabled.
+- Package the accepted work/audit-step1 working sources and updated guides.
+  Retain all 34 AxisFlow files and installer/launcher behavior unchanged.
+- Existing targeted checks retain their scope; no new tests or installer/GUI
+  execution are part of this build. Alpha.13 is not published.
+
 ## v0.1.0-alpha.12 — 2026-11-25
 
 - Line continuation with AxisFlow origin transfer; mixed Line/Arc Wire geometry.

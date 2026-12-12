@@ -29,13 +29,17 @@ class _Edit:
     view_change: object | None
 
 
-def _prepare_edit(obj, patch, by_id, destination, has_table, checked, requested_sources):
-    original = levels.element_level_id(obj)
-    original_id = original or levels.DEFAULT_ID
+def _prepare_edit(obj, patch, by_id, destination, has_table, checked, requested_sources,
+                  membership):
+    original = levels.element_level_id(obj, membership)
+    original_id = original or levels.default_id(by_id.values())
     target = destination if destination is not None else by_id.get(original_id)
-    level_id = patch.level if has_table and patch.level != original else None
-    if not has_table and destination is not None and original_id != levels.DEFAULT_ID:
-        level_id = ""
+    level_id = None
+    if patch.level is not None and patch.level != original:
+        if patch.level == levels.DEFAULT_ID or has_table:
+            level_id = patch.level
+        elif original_id != levels.DEFAULT_ID:
+            level_id = ""
     moved = level_id is not None and (level_id or levels.DEFAULT_ID) != original_id
     old_sources = attributes.element_level_sources(obj)
     sources = (old_sources & ~checked) | requested_sources
@@ -43,7 +47,12 @@ def _prepare_edit(obj, patch, by_id, destination, has_table, checked, requested_
     if inherit and target is None:
         raise levels.LevelError(tr('The layer of {} is missing. Choose an existing layer.').format(obj.Label))
     color = target.color_index if inherit & attributes.COLOR_SOURCE else patch.color
-    style = attributes.LINE_STYLES[target.line_style] if inherit & attributes.STYLE_SOURCE else patch.style
+    if inherit & attributes.STYLE_SOURCE and target.line_style is not None:
+        style = attributes.LINE_STYLES[target.line_style]
+    elif inherit & attributes.STYLE_SOURCE:
+        style = None
+    else:
+        style = patch.style
     weight = target.weight_index if inherit & attributes.WEIGHT_SOURCE else patch.weight
 
     if color is not None:
@@ -70,25 +79,30 @@ def _property_snapshot(owner, names):
              if name in owner.PropertiesList else None) for name in names]
 
 
+_ROLLBACK_VIEW = (
+    "LineColor", "DrawStyle", "LineWidth", "ShapeAppearance",
+    "PointColor", "TextColor", "PointSize", "Visibility", "Selectable",
+)
+
+
 def _undo_disabled_snapshot(edits):
+    """Full previous view, editor modes, and saved own data for Undo mode 0."""
     snapshots = []
     for edit in edits:
         obj = edit.obj
-        model_names = [attributes.ELEMENT_SOURCES]
-        view_names = []
-        if edit.level_id is not None:
-            model_names.append(levels.ELEMENT_LEVEL)
-        if edit.color is not None:
-            model_names.extend((palette.MODE_PROPERTY, palette.INDEX_PROPERTY, palette.EDITOR_MODE_PROPERTY))
-            view_names.append("LineColor")
-        if edit.style is not None:
-            view_names.append("DrawStyle")
-        if edit.weight is not None:
-            model_names.extend((line_weights.INDEX, line_weights.PREVIOUS_EDITOR_MODE))
-            view_names.append("LineWidth")
+        model_names = [attributes.ELEMENT_SOURCES, "UstnSavedColorR", "UstnSavedColorG",
+                       "UstnSavedColorB", "UstnSavedDrawStyle", "UstnSavedLineWidth"]
+        color_names = (palette.MODE_PROPERTY, palette.INDEX_PROPERTY, palette.EDITOR_MODE_PROPERTY)
+        if edit.color is not None or any(name in obj.PropertiesList for name in color_names):
+            model_names.extend(color_names)
+        weight_names = (line_weights.INDEX, line_weights.PREVIOUS_EDITOR_MODE)
+        if edit.weight is not None or any(name in obj.PropertiesList for name in weight_names):
+            model_names.extend(weight_names)
         snapshots.extend(_property_snapshot(obj, model_names))
-        if view_names:
-            snapshots.extend(_property_snapshot(obj.ViewObject, view_names))
+        view = getattr(obj, "ViewObject", None)
+        if view is not None:
+            snapshots.extend(_property_snapshot(
+                view, [name for name in _ROLLBACK_VIEW if name in view.PropertiesList]))
     return snapshots
 
 
@@ -134,8 +148,9 @@ def apply(document, objects, patch):
             raise levels.LevelUnavailableError(
                 tr('The level of {} is frozen. Thaw the level to select its elements.').format(obj.Label))
 
-    _table, records = levels.read_table(document)
-    by_id = {level.identifier: level for level in records or (levels.DEFAULT_LEVEL,)}
+    _token, records = levels.read_table(document)
+    by_id = {level.identifier: level for level in levels.available_levels(document)}
+    snapshot = levels.membership(document)
     levels.require_editable_elements(targets, by_id)
     destination = by_id.get(patch.level)
     if patch.level is not None:
@@ -143,7 +158,8 @@ def apply(document, objects, patch):
             raise levels.LevelError(tr('The selected level is no longer available.'))
         levels.require_unlocked_level(destination)
     edits = [edit for obj in targets if (edit := _prepare_edit(
-        obj, patch, by_id, destination, records is not None, checked, requested_sources)) is not None]
+        obj, patch, by_id, destination, records is not None, checked, requested_sources,
+        snapshot)) is not None]
     if not edits:
         return
 
@@ -153,21 +169,24 @@ def apply(document, objects, patch):
     if use_weights:
         line_weights.widths_for_display(document)
     view_changes = [edit.view_change for edit in edits if edit.view_change is not None]
-    original_names = snapshots = None
+    original_names = snapshots = prior_views = None
     if not document.UndoMode:
         original_names = {obj.Name for obj in document.Objects}
+        prior_views = [levels.capture_element(edit.obj) for edit in edits]
         snapshots = _undo_disabled_snapshot(edits)
 
-    document.openTransaction(tr('UniStation Change Attributes'))
+    # Same application-id leak as level edits: Undo off never creates the
+    # document transaction, so this path compensates writes without opening one.
+    manual_rollback = snapshots is not None
     try:
+        if not manual_rollback:
+            document.openTransaction(tr('UniStation Change Attributes'))
         if use_palette and color_table is None:
             palette._create_palette(document, colors)
         if use_weights:
             _table, widths = line_weights.ensure_table_in_transaction(document)
         for edit in edits:
             obj = edit.obj
-            if edit.level_id is not None:
-                levels.set_element_level(obj, edit.level_id)
             if edit.color == KEEP_RGB:
                 palette._set_direct(obj)
             elif edit.color is not None:
@@ -177,12 +196,28 @@ def apply(document, objects, patch):
             if edit.weight is not None:
                 line_weights.set_element_index(obj, edit.weight, widths)
             attributes.set_element_level_sources(obj, edit.sources)
+            current = levels.element_level_id(obj, snapshot)
+            edited = 0
+            if edit.color is not None and not (edit.sources & attributes.COLOR_SOURCE):
+                edited |= attributes.COLOR_SOURCE
+            if edit.style is not None and not (edit.sources & attributes.STYLE_SOURCE):
+                edited |= attributes.STYLE_SOURCE
+            if edit.weight is not None and not (edit.sources & attributes.WEIGHT_SOURCE):
+                edited |= attributes.WEIGHT_SOURCE
+            levels.finish_membership(
+                document, obj, edit.level_id or current,
+                levels.capture_element(obj), edit.sources, edited)
         for change in view_changes:
             change.apply()
-        document.commitTransaction()
+        if not manual_rollback:
+            document.commitTransaction()
     except Exception:
-        document.abortTransaction()
+        if not manual_rollback:
+            document.abortTransaction()
         if snapshots is not None:
+            levels.restore_membership(document, snapshot)
+            for edit, capture in zip(reversed(edits), reversed(prior_views)):
+                levels.restore_captured_view(edit.obj, capture)
             for change in reversed(view_changes):
                 change.restore()
             _restore_properties(snapshots)

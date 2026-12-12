@@ -1,0 +1,584 @@
+"""Appearance recovery on entering UniStation. Hidden FreeCAD GUI, not interactive."""
+
+import json
+import os
+from pathlib import Path
+import sys
+import traceback
+from unittest.mock import patch
+
+import FreeCAD as App
+import FreeCADGui as Gui
+
+
+run_dir = Path(os.environ["USTN_LAYER_RECOVERY_RUN"]).resolve()
+module_dir = Path(os.environ["USTN_LAYER_RECOVERY_MODULE"]).resolve()
+profile = run_dir / "profile"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(module_dir))
+
+report = {"status": "failed", "freecad_version": list(App.Version()), "cases": []}
+case = "isolated hidden GUI"
+doc = None
+
+
+def passed():
+    report["cases"].append({"name": case, "status": "passed"})
+
+
+def close_all():
+    global doc
+    doc = None
+    for name in list(App.listDocuments()):
+        App.closeDocument(name)
+
+
+def enter():
+    Gui.activateWorkbench("DraftWorkbench")
+    Gui.activateWorkbench("UniStationWorkbench")
+    Gui.updateGui()
+
+
+def workbench_name():
+    active = Gui.activeWorkbench()
+    return active.name() if active is not None else ""
+
+
+def fresh(name, undo=1):
+    global doc
+    close_all()
+    doc = App.newDocument(name)
+    doc.UndoMode = undo
+    if workbench_name() == "UniStationWorkbench":
+        Gui.updateGui()
+    return doc
+
+
+def adopt(document, *planned):
+    stored = {level.name: level for level in levels.read_table(document)[1]}
+    found = [stored[level.name] for level in planned]
+    return found[0] if len(found) == 1 else tuple(found)
+
+
+def line(y):
+    return Draft.make_line(App.Vector(0, y, 0), App.Vector(20, y, 0))
+
+
+def paint(document, obj, rgb, style, width):
+    opened = bool(document.UndoMode)
+    if opened:
+        document.openTransaction("paint")
+    view = obj.ViewObject
+    view.LineColor = palette._line_color(rgb)
+    view.DrawStyle = style
+    view.LineWidth = float(width)
+    if opened:
+        document.commitTransaction()
+    assert not document.HasPendingTransaction
+
+
+def appearance(obj):
+    view = obj.ViewObject
+    return (palette.displayed_rgb(obj), str(view.DrawStyle), float(view.LineWidth))
+
+
+def editor_modes(obj):
+    view = obj.ViewObject
+    return tuple((name, tuple(view.getEditorMode(name))) for name in ("LineColor", "DrawStyle", "LineWidth"))
+
+
+def ustn_flags(obj):
+    return tuple(
+        (name, tuple(obj.getPropertyStatus(name)))
+        for name in obj.PropertiesList
+        if name.startswith("Ustn") and name != ELEMENT_LEVEL_NAME
+    )
+
+
+def selected_names():
+    return [obj.Name for obj in Gui.Selection.getSelection()]
+
+
+def recovery_mode(mode):
+    preferences.save_settings(
+        preferences.right_button_action(), preferences.auto_select_result(), mode)
+
+
+def controller():
+    active = layer_recovery_gui._controller
+    assert active is not None
+    return active
+
+
+try:
+    assert App.GuiUp and App.ConfigGet("StartHidden") == "1"
+    assert not Gui.getMainWindow().isVisible()
+    assert tuple(App.Version()[:3]) == ("1", "1", "4"), App.Version()
+    assert Path(App.getUserAppDataDir()).resolve().is_relative_to(profile)
+    for key, filename in (("UserParameter", "user.cfg"), ("SystemParameter", "system.cfg")):
+        assert Path(App.ConfigGet(key)).resolve() == profile / filename, key
+
+    import Draft
+    from unistation import attributes, layer_recovery, layer_recovery_gui, levels, line_weights, palette, preferences
+    from unistation.draft_layer_storage import (
+        SavedAppearance, draft_type, read_saved_appearance, write_saved_appearance,
+    )
+    from unistation.level_ui import ELEMENT_LEVEL_NAME
+    from unistation.preferences_gui import PreferencesDialog
+
+    assert Path(layer_recovery.__file__).resolve().is_relative_to(module_dir)
+    assert Path(layer_recovery_gui.__file__).resolve().is_relative_to(module_dir)
+    enter()
+    passed()
+
+    case = "missing and unknown recovery settings stay automatic"
+    mouse = preferences.right_button_action()
+    auto_select = preferences.auto_select_result()
+    assert preferences.appearance_recovery() == preferences.AUTOMATIC
+    assert App.ParamGet(preferences.LAYERS_PATH).GetString(preferences.RECOVERY, "") == ""
+    App.ParamGet(preferences.LAYERS_PATH).SetString(preferences.RECOVERY, "Other")
+    assert preferences.appearance_recovery() == preferences.AUTOMATIC
+    preferences.save_settings(mouse, auto_select)
+    preferences.save_right_button_action(mouse)
+    assert App.ParamGet(preferences.LAYERS_PATH).GetString(preferences.RECOVERY) == "Other"
+    assert preferences.right_button_action() == mouse
+    assert preferences.auto_select_result() == auto_select
+    dialog = PreferencesDialog(Gui.getMainWindow())
+    assert dialog.recovery.currentData() == preferences.AUTOMATIC
+    dialog.recovery.setCurrentIndex(dialog.recovery.findData(preferences.ASK))
+    dialog.reject()
+    assert App.ParamGet(preferences.LAYERS_PATH).GetString(preferences.RECOVERY) == "Other"
+    dialog = PreferencesDialog(Gui.getMainWindow())
+    dialog.recovery.setCurrentIndex(dialog.recovery.findData(preferences.ASK))
+    assert dialog.apply() is True
+    assert preferences.appearance_recovery() == preferences.ASK
+    assert preferences.right_button_action() == mouse
+    assert preferences.auto_select_result() == auto_select
+    dialog.deleteLater()
+    recovery_mode(preferences.AUTOMATIC)
+    passed()
+
+    case = "matching appearance does not write or open Undo"
+    doc = fresh("MatchingAppearance")
+    direct = line(0)
+    doc.openTransaction("reserve")
+    write_saved_appearance(direct, SavedAppearance((10, 20, 30), "Dashed", 3.5))
+    doc.commitTransaction()
+    paint(doc, direct, (10, 20, 30), "Dashed", 3.5)
+    before = appearance(direct)
+    saved = read_saved_appearance(direct)
+    undo = doc.UndoCount
+    plan = layer_recovery.prepare(doc)
+    assert plan.edits == ()
+    assert appearance(direct) == before and read_saved_appearance(direct) == saved
+    enter()
+    assert appearance(direct) == before
+    assert read_saved_appearance(direct) == saved
+    assert doc.UndoCount == undo
+    assert not doc.HasPendingTransaction
+    assert controller().dialog is None
+    passed()
+
+    case = "direct reserve and live color and weight indexes restore together"
+    doc = fresh("DirectAndIndex")
+    hold = Draft.make_layer("Hold")
+    direct = line(0)
+    indexed = line(10)
+    plain = line(20)
+    doc.openTransaction("reserve")
+    write_saved_appearance(direct, SavedAppearance((10, 20, 30), "Dashed", 3.5))
+    doc.commitTransaction()
+    levels.assign_elements(doc, levels.read_table(doc), [direct], hold.Name)
+    palette.assign_index(doc, [indexed], 6)
+    doc.openTransaction("weight")
+    table, widths = line_weights.ensure_table_in_transaction(doc)
+    line_weights.set_element_index(indexed, 3, widths)
+    stored_widths = list(widths)
+    stored_widths[3] = 7.5
+    setattr(table, line_weights.WIDTHS, stored_widths)
+    doc.commitTransaction()
+    _palette, colors = palette.colors_for_display(doc)
+    updated = list(colors)
+    updated[6] = (8, 9, 10)
+    palette.replace_palette(doc, updated)
+    paint(doc, direct, (0, 255, 0), "Solid", 1)
+    paint(doc, indexed, (0, 255, 0), "Solid", 1)
+    paint(doc, plain, (0, 0, 255), "Solid", 2)
+    plain_props = list(plain.PropertiesList)
+    plain_view = appearance(plain)
+    direct_saved = read_saved_appearance(direct)
+    indexed_saved = read_saved_appearance(indexed)
+    direct_flags = ustn_flags(direct)
+    indexed_flags = ustn_flags(indexed)
+    direct_modes = editor_modes(direct)
+    indexed_modes = editor_modes(indexed)
+    direct_level = levels.element_level_id(direct)
+    hold_group = [member.Name for member in hold.Group]
+    assert direct_level == hold.Name and direct.Name in hold_group
+    undo = doc.UndoCount
+    Gui.Selection.clearSelection(doc.Name)
+    enter_selection = [direct.Name, indexed.Name]
+    Gui.activateWorkbench("DraftWorkbench")
+    Gui.activateWorkbench("UniStationWorkbench")
+    for name in enter_selection:
+        Gui.Selection.addSelection(doc.Name, name)
+    Gui.updateGui()
+    assert appearance(direct) == ((10, 20, 30), "Dashed", 3.5)
+    assert appearance(indexed)[0] == (8, 9, 10)
+    assert abs(appearance(indexed)[2] - 7.5) <= layer_recovery.WIDTH_TOLERANCE
+    assert appearance(plain) == plain_view
+    assert list(plain.PropertiesList) == plain_props
+    assert read_saved_appearance(direct) == direct_saved
+    assert read_saved_appearance(indexed) == indexed_saved
+    assert ustn_flags(direct) == direct_flags
+    assert ustn_flags(indexed) == indexed_flags
+    assert editor_modes(direct) == direct_modes
+    assert editor_modes(indexed) == indexed_modes
+    assert levels.element_level_id(direct) == direct_level
+    assert [member.Name for member in hold.Group] == hold_group
+    assert palette._color_mode(indexed) == palette.MODE_INDEX
+    assert palette._require_index(indexed) == 6
+    assert int(getattr(indexed, line_weights.INDEX)) == 3
+    assert doc.UndoCount == undo + 1
+    assert not doc.HasPendingTransaction
+    assert set(selected_names()) == set(enter_selection)
+    assert controller().dialog is None
+    doc.undo()
+    assert appearance(direct) == ((0, 255, 0), "Solid", 1.0)
+    assert appearance(indexed)[0] == (0, 255, 0)
+    doc.redo()
+    assert appearance(direct) == ((10, 20, 30), "Dashed", 3.5)
+    assert appearance(indexed)[0] == (8, 9, 10)
+    passed()
+
+    case = "by-layer native color, style and width stay on the current layer"
+    doc = fresh("NativeLayer")
+    native = Draft.make_layer("Native", line_color=(0.2, 0.4, 0.6), line_width=4.5, draw_style="Dashed")
+    member = line(0)
+    doc.openTransaction("by-layer")
+    attributes.set_element_level_sources(
+        member, attributes.COLOR_SOURCE | attributes.STYLE_SOURCE | attributes.WEIGHT_SOURCE)
+    doc.commitTransaction()
+    levels.assign_elements(doc, levels.read_table(doc), [member], native.Name)
+    paint(doc, member, (0, 255, 0), "Solid", 1)
+    saved = read_saved_appearance(member)
+    flags = ustn_flags(member)
+    group = [item.Name for item in native.Group]
+    props = list(member.PropertiesList)
+    enter()
+    assert appearance(member) == appearance(native)
+    assert palette.MODE_PROPERTY not in member.PropertiesList
+    assert line_weights.INDEX not in member.PropertiesList
+    assert read_saved_appearance(member) == saved
+    assert ustn_flags(member) == flags
+    assert [item.Name for item in native.Group] == group
+    assert levels.element_level_id(member) == native.Name
+    assert palette.MODE_PROPERTY not in props
+    passed()
+
+    case = "elements outside Group use the marked default, not another layer"
+    doc = fresh("MarkedDefault")
+    default = levels.Level("default-id", "Default", color_index=4, default=True)
+    other = levels.Level("other-id", "Other", color_index=6)
+    levels.save_table(doc, levels.read_table(doc), (default, other))
+    default, other = adopt(doc, default, other)
+    loose = line(0)
+    member = line(10)
+    doc.openTransaction("by-layer")
+    attributes.set_element_level_sources(loose, attributes.COLOR_SOURCE)
+    attributes.set_element_level_sources(member, attributes.COLOR_SOURCE)
+    doc.commitTransaction()
+    levels.assign_elements(doc, levels.read_table(doc), [member], other.identifier)
+    paint(doc, loose, (0, 255, 0), "Solid", 1)
+    paint(doc, member, (0, 255, 0), "Solid", 1)
+    _palette, colors = palette.colors_for_display(doc)
+    enter()
+    assert palette.displayed_rgb(loose) == tuple(colors[4])
+    assert palette.displayed_rgb(member) == tuple(colors[6])
+    assert levels.element_level_id(loose) is None
+    assert levels.element_level_id(member) == other.identifier
+    passed()
+
+    case = "by-layer without a default layer uses palette index 0"
+    doc = fresh("VirtualDefault")
+    orphan = line(0)
+    doc.openTransaction("by-layer")
+    attributes.set_element_level_sources(orphan, attributes.COLOR_SOURCE)
+    doc.commitTransaction()
+    paint(doc, orphan, (0, 255, 0), "Solid", 1)
+    _palette, colors = palette.colors_for_display(doc)
+    enter()
+    assert palette.displayed_rgb(orphan) == tuple(colors[0])
+    assert levels.element_level_id(orphan) is None
+    assert not any(draft_type(obj) == "Layer" for obj in doc.Objects)
+    passed()
+
+    case = "FCStd saved in Draft keeps the reserve and restores on return"
+    recovery_mode(preferences.AUTOMATIC)
+    Gui.activateWorkbench("DraftWorkbench")
+    close_all()
+    doc = App.newDocument("RoundTrip")
+    doc.UndoMode = 1
+    layer = Draft.make_layer("Stored")
+    carried = line(0)
+    doc.openTransaction("reserve")
+    write_saved_appearance(carried, SavedAppearance((4, 5, 6), "Dotted", 2.5))
+    doc.commitTransaction()
+    levels.assign_elements(doc, levels.read_table(doc), [carried], layer.Name)
+    paint(doc, carried, (4, 5, 6), "Dotted", 2.5)
+    carried_name = carried.Name
+    layer_name = layer.Name
+    doc.recompute()
+    first = run_dir / "layer-recovery.FCStd"
+    second = run_dir / "layer-recovery-draft.FCStd"
+    doc.saveAs(str(first))
+    App.closeDocument(doc.Name)
+    doc = App.openDocument(str(first))
+    doc.recompute()
+    carried = doc.getObject(carried_name)
+    paint(doc, carried, (255, 0, 0), "Solid", 8)
+    doc.saveAs(str(second))
+    App.closeDocument(doc.Name)
+    doc = App.openDocument(str(second))
+    doc.recompute()
+    carried = doc.getObject(carried_name)
+    layer = doc.getObject(layer_name)
+    assert palette.displayed_rgb(carried) == (255, 0, 0)
+    assert str(carried.ViewObject.DrawStyle) == "Solid"
+    saved = read_saved_appearance(carried)
+    assert saved.color == (4, 5, 6) and saved.style == "Dotted"
+    assert abs(saved.width - 2.5) <= layer_recovery.WIDTH_TOLERANCE
+    group = [member.Name for member in layer.Group]
+    enter()
+    carried = doc.getObject(carried_name)
+    layer = doc.getObject(layer_name)
+    assert appearance(carried) == ((4, 5, 6), "Dotted", 2.5)
+    assert read_saved_appearance(carried) == saved
+    assert [member.Name for member in layer.Group] == group
+    assert levels.element_level_id(carried) == layer.Name
+    passed()
+
+    case = "ask mode keeps Draft for this entry and can restore on the next one"
+    doc = fresh("AskChoice")
+    hold = Draft.make_layer("Hold")
+    chosen = line(0)
+    doc.openTransaction("reserve")
+    write_saved_appearance(chosen, SavedAppearance((1, 2, 3), "Dashed", 4))
+    doc.commitTransaction()
+    levels.assign_elements(doc, levels.read_table(doc), [chosen], hold.Name)
+    paint(doc, chosen, (255, 0, 0), "Solid", 1)
+    saved = read_saved_appearance(chosen)
+    sources = attributes.element_level_sources(chosen)
+    group = [member.Name for member in hold.Group]
+    dirty = appearance(chosen)
+    recovery_mode(preferences.ASK)
+    assert appearance(chosen) == dirty
+    assert read_saved_appearance(chosen) == saved
+    enter()
+    choice = controller().dialog
+    assert choice is not None and choice.isVisible()
+    assert choice.objectName() == "unistation_layer_recovery"
+    choice.keep.click()
+    Gui.updateGui()
+    assert controller().dialog is None
+    assert appearance(chosen) == dirty
+    assert read_saved_appearance(chosen) == saved
+    assert attributes.element_level_sources(chosen) == sources
+    assert [member.Name for member in hold.Group] == group
+    enter()
+    choice = controller().dialog
+    assert choice is not None and choice.isVisible()
+    assert choice.restore.objectName() == "unistation_restore_appearance"
+    choice.restore.click()
+    Gui.updateGui()
+    assert appearance(chosen) == ((1, 2, 3), "Dashed", 4.0)
+    assert read_saved_appearance(chosen) == saved
+    assert [member.Name for member in hold.Group] == group
+    paint(doc, chosen, (255, 0, 0), "Solid", 1)
+    enter()
+    choice = controller().dialog
+    assert choice is not None and choice.keep.objectName() == "unistation_keep_draft_appearance"
+    choice.close()
+    Gui.updateGui()
+    assert appearance(chosen) == ((255, 0, 0), "Solid", 1.0)
+    assert read_saved_appearance(chosen) == saved
+    enter()
+    assert controller().dialog is not None
+    controller().dialog.keep.click()
+    assert appearance(chosen) == ((255, 0, 0), "Solid", 1.0)
+    passed()
+
+    case = "restore keeps a field changed while the dialog is open"
+    recovery_mode(preferences.ASK)
+    doc = fresh("DialogDrift", undo=0)
+    assert doc.UndoMode == 0
+    hold = Draft.make_layer("Hold")
+    drifted = line(0)
+    write_saved_appearance(drifted, SavedAppearance((1, 2, 3), "Dashed", 4))
+    levels.assign_elements(doc, levels.read_table(doc), [drifted], hold.Name)
+    paint(doc, drifted, (255, 0, 0), "Solid", 1)
+    saved = read_saved_appearance(drifted)
+    sources = attributes.element_level_sources(drifted)
+    group = [member.Name for member in hold.Group]
+    assert not doc.HasPendingTransaction
+    enter()
+    choice = controller().dialog
+    assert choice is not None and choice.isVisible()
+    drifted.ViewObject.LineColor = palette._line_color((0, 0, 255))
+    fresh_view = appearance(drifted)
+    assert fresh_view[0] == (0, 0, 255)
+    choice.restore.click()
+    Gui.updateGui()
+    assert controller().dialog is None
+    assert appearance(drifted) == fresh_view
+    assert read_saved_appearance(drifted) == saved
+    assert attributes.element_level_sources(drifted) == sources
+    assert [member.Name for member in hold.Group] == group
+    assert doc.UndoCount == 0 and not doc.HasPendingTransaction
+    enter()
+    choice = controller().dialog
+    assert choice is not None and choice.isVisible()
+    choice.restore.click()
+    Gui.updateGui()
+    assert controller().dialog is None
+    assert appearance(drifted) == ((1, 2, 3), "Dashed", 4.0)
+    assert read_saved_appearance(drifted) == saved
+    assert attributes.element_level_sources(drifted) == sources
+    assert [member.Name for member in hold.Group] == group
+    assert doc.UndoCount == 0 and not doc.HasPendingTransaction
+    passed()
+
+    case = "an open transaction skips the dialog and the following entry can restore"
+    doc = fresh("PendingTransaction")
+    waiting = line(0)
+    doc.openTransaction("reserve")
+    write_saved_appearance(waiting, SavedAppearance((9, 8, 7), "Dotted", 2))
+    doc.commitTransaction()
+    paint(doc, waiting, (255, 0, 0), "Dotted", 2)
+    doc.openTransaction("held")
+    waiting.ViewObject.LineColor = (0, 0, 1)
+    assert doc.HasPendingTransaction
+    held = palette.displayed_rgb(waiting)
+    enter()
+    assert palette.displayed_rgb(waiting) == held
+    assert controller().dialog is None
+    assert doc.HasPendingTransaction
+    doc.abortTransaction()
+    assert not doc.HasPendingTransaction
+    assert palette.displayed_rgb(waiting) == (255, 0, 0)
+    enter()
+    choice = controller().dialog
+    assert choice is not None
+    choice.restore.click()
+    assert palette.displayed_rgb(waiting) == (9, 8, 7)
+    passed()
+
+    case = "a clean Draft document gains no properties and no Undo step"
+    recovery_mode(preferences.AUTOMATIC)
+    Gui.activateWorkbench("DraftWorkbench")
+    close_all()
+    doc = App.newDocument("CleanDraft")
+    doc.UndoMode = 1
+    plain_layer = Draft.make_layer("Plain")
+    plain = line(0)
+    doc.recompute()
+    # Draft.make_line selects its result. The layer UI adds a temporary
+    # name to selected geometry, so isolate appearance recovery here.
+    Gui.Selection.clearSelection(doc.Name)
+    Gui.updateGui()
+    assert not Gui.Selection.getSelection()
+    props = list(plain.PropertiesList)
+    view_props = list(plain.ViewObject.PropertiesList)
+    before = appearance(plain)
+    group = [member.Name for member in plain_layer.Group]
+    names = [obj.Name for obj in doc.Objects]
+    undo = doc.UndoCount
+    enter()
+    current_props = list(plain.PropertiesList)
+    assert current_props == props, (props, current_props)
+    current_view_props = list(plain.ViewObject.PropertiesList)
+    assert current_view_props == view_props, (view_props, current_view_props)
+    assert appearance(plain) == before
+    assert [member.Name for member in plain_layer.Group] == group
+    assert [obj.Name for obj in doc.Objects] == names
+    assert doc.UndoCount == undo
+    assert not doc.HasPendingTransaction
+    assert controller().dialog is None
+    passed()
+
+    case = "Undo on uses one transaction and Undo off leaves no application id"
+    doc = fresh("UndoOff", undo=0)
+    restored = line(0)
+    write_saved_appearance(restored, SavedAppearance((12, 0, 0), "Solid", 6))
+    paint(doc, restored, (0, 0, 255), "Solid", 1)
+    assert doc.UndoCount == 0
+    neighbor = App.newDocument("UndoOnNeighbor")
+    neighbor.UndoMode = 1
+    App.setActiveDocument(doc.Name)
+    enter()
+    assert appearance(restored) == ((12, 0, 0), "Solid", 6.0)
+    assert doc.UndoCount == 0
+    assert not doc.HasPendingTransaction
+    assert not neighbor.HasPendingTransaction
+    App.setActiveDocument(neighbor.Name)
+    probe = Draft.make_line(App.Vector(0, 0, 0), App.Vector(5, 0, 0))
+    assert probe.Document is neighbor
+    assert not neighbor.HasPendingTransaction
+    assert not doc.HasPendingTransaction
+    passed()
+
+    case = "a failed write restores the whole view with Undo on and Undo off"
+    doc = fresh("FailedWrite")
+    doc.UndoMode = 1
+    target = line(0)
+    doc.openTransaction("reserve")
+    write_saved_appearance(target, SavedAppearance((3, 4, 5), "Dashed", 5))
+    doc.commitTransaction()
+    paint(doc, target, (0, 255, 0), "Solid", 1)
+    original = appearance(target)
+    saved = read_saved_appearance(target)
+
+    def fail_on_second(view, edit):
+        fail_on_second.calls += 1
+        if fail_on_second.calls == 2:
+            raise RuntimeError("stop")
+        fail_on_second.real(view, edit)
+
+    fail_on_second.real = layer_recovery._write_edit
+    for undo_mode in (1, 0):
+        paint(doc, target, (0, 255, 0), "Solid", 1)
+        doc.UndoMode = undo_mode
+        plan = layer_recovery.prepare(doc)
+        assert len(plan.edits) >= 2
+        undo = doc.UndoCount
+        fail_on_second.calls = 0
+        with patch.object(layer_recovery, "_write_edit", fail_on_second):
+            try:
+                layer_recovery.apply_plan(doc, plan)
+            except RuntimeError as exc:
+                assert str(exc) == "stop"
+            else:
+                raise AssertionError("the interrupted restore was committed")
+        assert appearance(target) == original
+        assert read_saved_appearance(target) == saved
+        assert not doc.HasPendingTransaction
+        assert doc.UndoCount == undo
+    neighbor = App.newDocument("AfterFailure")
+    neighbor.UndoMode = 1
+    Draft.make_line(App.Vector(0, 30, 0), App.Vector(40, 30, 0))
+    assert not neighbor.HasPendingTransaction
+    assert not doc.HasPendingTransaction
+    passed()
+
+    report["status"] = "passed"
+except Exception:
+    report["cases"].append({"name": case, "status": "failed", "error": traceback.format_exc()})
+    traceback.print_exc()
+finally:
+    close_all()
+    with (run_dir / "RESULT.json").open("x", encoding="utf-8") as result:
+        json.dump(report, result, indent=2, ensure_ascii=False)
+        result.write("\n")
+
+print("UniStation layer recovery: " + report["status"], flush=True)
+sys.exit(0 if report["status"] == "passed" else 1)

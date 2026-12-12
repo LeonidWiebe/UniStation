@@ -26,6 +26,13 @@ def passed():
     report["cases"].append({"name": case, "status": "passed"})
 
 
+def adopt(document, *planned):
+    """Replace planned identifiers with the Name Draft assigned at creation."""
+    stored = {level.name: level for level in levels.read_table(document)[1]}
+    found = [stored[level.name] for level in planned]
+    return found[0] if len(found) == 1 else tuple(found)
+
+
 def line(y, color):
     obj = Draft.make_line(App.Vector(-40, y, 0), App.Vector(40, y, 0))
     obj.ViewObject.LineColor = color
@@ -62,6 +69,8 @@ try:
     frozen = levels.Level("frozen", "Frozen")
     display_off = levels.Level("display_off", "Display off")
     levels.save_table(doc, (None, None), (levels.DEFAULT_LEVEL, no_plot, frozen, display_off))
+    base, no_plot, frozen, display_off = adopt(
+        doc, levels.DEFAULT_LEVEL, no_plot, frozen, display_off)
     manager = levels_gui.LevelDialog(doc, Gui.getMainWindow())
     item = manager.table.item(1, levels_gui.PLOT)
     assert item.flags() & QtCore.Qt.ItemIsUserCheckable
@@ -89,7 +98,7 @@ try:
     fixed = plot.PlotSettings(denominator=1.0)
     assert plot.export_pdf(doc, run_dir / "plot-all.pdf", fixed) == 5
     levels.save_table(doc, levels.read_table(doc), (
-        levels.DEFAULT_LEVEL, replace(no_plot, plot=False),
+        base, replace(no_plot, plot=False),
         replace(frozen, global_freeze=True), replace(display_off, global_display=False),
     ))
     assert red.ViewObject.Visibility and not green.ViewObject.Visibility and not blue.ViewObject.Visibility

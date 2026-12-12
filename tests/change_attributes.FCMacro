@@ -30,6 +30,13 @@ def line(y):
     return Draft.make_line(App.Vector(0, y, 0), App.Vector(20, y, 0))
 
 
+def adopt(document, *planned):
+    """Replace planned identifiers with the Name Draft assigned at creation."""
+    stored = {level.name: level for level in levels.read_table(document)[1]}
+    found = [stored[level.name] for level in planned]
+    return found[0] if len(found) == 1 else tuple(found)
+
+
 def edit_level(document, updated):
     baseline = levels.read_table(document)
     records = tuple(updated if level.identifier == updated.identifier else level for level in baseline[1])
@@ -42,6 +49,17 @@ def snapshot(obj):
         palette._color_mode(obj), getattr(obj, palette.INDEX_PROPERTY, None), palette.displayed_rgb(obj),
         obj.ViewObject.DrawStyle, getattr(obj, line_weights.INDEX, None), obj.ViewObject.LineWidth,
         obj.ViewObject.Visibility, obj.ViewObject.Selectable,
+    )
+
+
+def shape_appearance(view):
+    if "ShapeAppearance" not in view.PropertiesList:
+        return None
+    return tuple(
+        (tuple(material.AmbientColor), tuple(material.DiffuseColor),
+         tuple(material.EmissiveColor), tuple(material.SpecularColor),
+         material.Shininess, material.Transparency)
+        for material in view.ShapeAppearance
     )
 
 
@@ -112,6 +130,7 @@ try:
     source = levels.Level("source", "Contours", color_index=3, line_style=1, weight_index=2)
     target = levels.Level("target", "Axes", color_index=2, line_style=2, weight_index=5)
     levels.save_table(doc, (None, None), (base, source, target))
+    base, source, target = adopt(doc, base, source, target)
     inherited = attributes.BY_LEVEL
     doc.recompute()
     element_attributes.apply(doc, [first, second], AttributePatch(source.identifier, inherited, inherited, inherited))
@@ -153,6 +172,32 @@ try:
     assert palette._color_mode(first) == palette.MODE_DIRECT
     assert palette.displayed_rgb(first) == rgb
     assert not attributes.element_level_sources(first)
+    passed()
+
+    case = "a Draft view change does not replace a saved own color"
+    from unistation.draft_layer_storage import read_saved_appearance
+    original = read_saved_appearance(first).color
+    assert original is not None
+    first.ViewObject.LineColor = (0.2, 0.3, 0.4)
+    element_attributes.apply(doc, [first], AttributePatch(level=source.identifier, style="Dashed"))
+    assert read_saved_appearance(first).color == original
+    assert palette.displayed_rgb(first) == original
+    assert first.ViewObject.DrawStyle == "Dashed"
+    assert levels.element_level_id(first) == source.identifier
+    passed()
+
+    case = "assignment uses the current palette index instead of the previous color"
+    _table, colors = palette.colors_for_display(doc)
+    old = tuple(colors[6])
+    updated = [tuple(color) for color in colors]
+    updated[6] = (9, 8, 7) if old != (9, 8, 7) else (4, 5, 6)
+    palette.replace_palette(doc, updated)
+    saved_color = read_saved_appearance(second).color
+    element_attributes.apply(doc, [second], AttributePatch(level=source.identifier, style="Dashed"))
+    assert palette._require_index(second) == 6
+    assert palette.displayed_rgb(second) == tuple(updated[6])
+    assert palette.displayed_rgb(second) != old
+    assert read_saved_appearance(second).color == saved_color
     passed()
 
     case = "Locate retains the same native task form through target acceptance"
@@ -209,10 +254,212 @@ try:
     assert snapshot(first) == before
     passed()
 
+    case = "native RGB layer, indexed layer, and palette keep the effective color"
+    App.setActiveDocument(doc.Name)
+    native = Draft.make_layer(
+        name="Native RGB",
+        line_color=(51 / 255.0, 102 / 255.0, 153 / 255.0),
+        line_width=4.5,
+        draw_style="Solid",
+    )
+    bare = line(30)
+    marked = line(35)
+    doc.recompute()
+    native_level = adopt(doc, levels.Level(native.Name, "Native RGB"))
+    assert native_level.color_index is None and native_level.weight_index is None
+    assert native_level.line_color is not None and native_level.line_width is not None
+    attributes.set_element_level_sources(
+        bare, attributes.COLOR_SOURCE | attributes.WEIGHT_SOURCE)
+    assert palette.MODE_PROPERTY not in bare.PropertiesList
+    assert line_weights.INDEX not in bare.PropertiesList
+    _table, colors = palette.colors_for_display(doc)
+    _weights, widths = line_weights.widths_for_display(doc)
+    point = tuple(0.25 if index == 0 else channel
+                  for index, channel in enumerate(tuple(bare.ViewObject.PointColor)))
+    bare.ViewObject.PointColor = point
+    levels.assign_elements(doc, levels.read_table(doc), [bare], target.identifier)
+    assert palette.MODE_PROPERTY not in bare.PropertiesList
+    assert line_weights.INDEX not in bare.PropertiesList
+    assert palette.displayed_rgb(bare) == tuple(colors[target.color_index])
+    assert abs(float(bare.ViewObject.LineWidth) - float(widths[target.weight_index])) < 1e-6
+    assert tuple(bare.ViewObject.PointColor) == point
+    levels.assign_elements(doc, levels.read_table(doc), [bare], native_level.identifier)
+    assert palette.displayed_rgb(bare) == tuple(native_level.line_color)
+    assert abs(float(bare.ViewObject.LineWidth) - float(native_level.line_width)) < 1e-6
+    assert tuple(bare.ViewObject.PointColor) == point
+    palette.assign_index(doc, [marked], 6)
+    saved_marked = read_saved_appearance(marked)
+    marked_point = tuple(0.25 if index == 0 else channel
+                         for index, channel in enumerate(tuple(marked.ViewObject.PointColor)))
+    marked.ViewObject.PointColor = marked_point
+    attributes.set_element_level_sources(marked, attributes.COLOR_SOURCE)
+    levels.assign_elements(doc, levels.read_table(doc), [marked], native_level.identifier)
+    assert palette._require_index(marked) == 6
+    assert palette.displayed_rgb(marked) == tuple(native_level.line_color)
+    assert palette.displayed_rgb(marked) != tuple(colors[6])
+    assert read_saved_appearance(marked).color == saved_marked.color
+    assert tuple(marked.ViewObject.PointColor) == marked_point
+    direct = line(40)
+    palette.assign_index(doc, [direct], 4)
+    palette.release_rgb(doc, [direct])
+    assert palette._color_mode(direct) == palette.MODE_DIRECT
+    direct_saved = read_saved_appearance(direct).color
+    direct_index = palette._require_index(direct)
+    attributes.set_element_level_sources(direct, attributes.COLOR_SOURCE)
+    levels.assign_elements(doc, levels.read_table(doc), [direct], native_level.identifier)
+    assert palette._color_mode(direct) == palette.MODE_DIRECT
+    assert palette._require_index(direct) == direct_index
+    assert read_saved_appearance(direct).color == direct_saved
+    assert palette.displayed_rgb(direct) == tuple(native_level.line_color)
+    levels.assign_elements(doc, levels.read_table(doc), [direct], target.identifier)
+    assert palette._color_mode(direct) == palette.MODE_DIRECT
+    assert palette._require_index(direct) == direct_index
+    assert read_saved_appearance(direct).color == direct_saved
+    assert palette.displayed_rgb(direct) == tuple(colors[target.color_index])
+    plain = line(45)
+    attributes.set_element_level_sources(plain, attributes.COLOR_SOURCE)
+    levels.assign_elements(doc, levels.read_table(doc), [plain], target.identifier)
+    assert palette.MODE_PROPERTY not in plain.PropertiesList
+    assert palette.displayed_rgb(plain) == tuple(colors[target.color_index])
+    shifted = [tuple(color) for color in colors]
+    shifted[6] = (1, 2, 3) if tuple(colors[6]) != (1, 2, 3) else (8, 7, 6)
+    layer_index = target.color_index
+    shifted[layer_index] = ((11, 12, 13) if tuple(colors[layer_index]) != (11, 12, 13)
+                            else (14, 15, 16))
+    # A mismatched LineColor must not keep Draft from applying the layer.
+    bare.ViewObject.LineColor = (0.0, 1.0, 0.0)
+    plain.ViewObject.LineColor = (0.0, 1.0, 0.0)
+    direct.ViewObject.LineColor = (0.0, 1.0, 0.0)
+    palette.replace_palette(doc, shifted)
+    assert palette._require_index(marked) == 6
+    assert palette.displayed_rgb(marked) == tuple(native_level.line_color)
+    assert palette.displayed_rgb(marked) != tuple(shifted[6])
+    assert read_saved_appearance(marked).color == saved_marked.color
+    assert tuple(marked.ViewObject.PointColor) == marked_point
+    assert palette.MODE_PROPERTY not in bare.PropertiesList
+    assert palette.displayed_rgb(bare) == tuple(native_level.line_color)
+    assert tuple(bare.ViewObject.PointColor) == point
+    assert palette.MODE_PROPERTY not in plain.PropertiesList
+    assert palette.displayed_rgb(plain) == tuple(shifted[layer_index])
+    assert palette._color_mode(direct) == palette.MODE_DIRECT
+    assert palette._require_index(direct) == direct_index
+    assert read_saved_appearance(direct).color == direct_saved
+    assert palette.displayed_rgb(direct) == tuple(shifted[layer_index])
+    broken = line(50)
+    broken.addProperty("App::PropertyString", palette.MODE_PROPERTY, "Colors", "damaged")
+    attributes.set_element_level_sources(broken, attributes.COLOR_SOURCE)
+    try:
+        levels.assign_elements(doc, levels.read_table(doc), [broken], native_level.identifier)
+    except palette.PaletteError:
+        pass
+    else:
+        raise AssertionError("damaged color properties were accepted")
+    assert broken.getTypeIdOfProperty(palette.MODE_PROPERTY) == "App::PropertyString"
+    assert palette.INDEX_PROPERTY not in broken.PropertiesList
+    broken_name = broken.Name
+    doc.openTransaction("Remove damaged fixture")
+    doc.removeObject(broken_name)
+    doc.commitTransaction()
+    assert doc.getObject(broken_name) is None
+    assert not doc.HasPendingTransaction
+    passed()
+
+    case = "a plain Draft layer labeled Default is not the service default"
+    plain_doc = App.newDocument("DefaultLabelCollision")
+    documents.add(plain_doc.Name)
+    plain_doc.UndoMode = 1
+    App.setActiveDocument(plain_doc.Name)
+    plain = Draft.make_layer(name="Default", line_color=(1.0, 0.0, 0.0), line_width=1.0)
+    plain_doc.recompute()
+    shown = levels.available_levels(plain_doc)
+    virtual = [level for level in shown if level.identifier == levels.DEFAULT_ID]
+    assert len(virtual) == 1 and virtual[0].default and virtual[0].name != "Default"
+    plain_row = [level for level in shown if level.identifier == plain.Name]
+    assert len(plain_row) == 1 and plain_row[0].name == "Default" and not plain_row[0].default
+    assert plain.Label == "Default"
+    levels.save_table(plain_doc, levels.read_table(plain_doc), tuple(shown))
+    written = levels.read_table(plain_doc)[1]
+    marked_default = [level for level in written if level.default]
+    assert len(marked_default) == 1
+    assert marked_default[0].name == virtual[0].name
+    assert marked_default[0].identifier != plain.Name
+    assert plain.Label == "Default"
+    assert not any(level.default and level.name == "Default" for level in written)
+    App.setActiveDocument(doc.Name)
+    passed()
+
+    case = "Undo off restores the full view when a layer change fails after one element"
+    view_doc = App.newDocument("ChangeAttributesViewRollback")
+    documents.add(view_doc.Name)
+    view_doc.UndoMode = 0
+    App.setActiveDocument(view_doc.Name)
+    view_base = levels.DEFAULT_LEVEL
+    view_left = levels.Level("view-left", "View Left", color_index=1, weight_index=1)
+    view_right = levels.Level("view-right", "View Right", color_index=4, weight_index=4)
+    levels.save_table(view_doc, (None, None), (view_base, view_left, view_right))
+    view_left, view_right = adopt(view_doc, view_left, view_right)
+    view_one, view_two = line(0), line(5)
+    view_doc.recompute()
+    element_attributes.apply(
+        view_doc, [view_one, view_two],
+        AttributePatch(view_left.identifier, attributes.BY_LEVEL, attributes.BY_LEVEL, attributes.BY_LEVEL))
+    view_point = tuple(0.25 if index == 0 else channel
+                       for index, channel in enumerate(tuple(view_one.ViewObject.PointColor)))
+    view_one.ViewObject.PointColor = view_point
+    view_shape = shape_appearance(view_one.ViewObject)
+    view_saved = read_saved_appearance(view_one)
+    view_mode = tuple(view_one.ViewObject.getEditorMode("LineColor"))
+    view_names = {obj.Name for obj in view_doc.Objects}
+    view_links = {obj.Name: levels.element_level_id(obj) for obj in view_doc.Objects}
+    view_calls = {"n": 0}
+    real_finish = levels.finish_membership
+
+    def fail_on_second(*args, **kwargs):
+        view_calls["n"] += 1
+        if view_calls["n"] >= 2:
+            raise RuntimeError("injected membership failure")
+        return real_finish(*args, **kwargs)
+
+    with patch.object(levels, "finish_membership", fail_on_second):
+        try:
+            element_attributes.apply(
+                view_doc, [view_one, view_two], AttributePatch(level=view_right.identifier))
+        except RuntimeError as exc:
+            assert str(exc) == "injected membership failure"
+        else:
+            raise AssertionError("Expected rollback")
+    assert view_doc.UndoMode == 0 and view_calls["n"] == 2
+    assert view_doc.getObject(view_one.Name) is view_one
+    assert view_doc.getObject(view_two.Name) is view_two
+    assert view_one.Name in view_names and view_two.Name in view_names
+    assert {obj.Name for obj in view_doc.Objects} == view_names
+    assert {obj.Name: levels.element_level_id(obj) for obj in view_doc.Objects} == view_links
+    assert levels.element_level_id(view_one) == view_left.identifier
+    assert levels.element_level_id(view_two) == view_left.identifier
+    assert tuple(view_one.ViewObject.PointColor) == view_point
+    assert shape_appearance(view_one.ViewObject) == view_shape
+    assert read_saved_appearance(view_one) == view_saved
+    assert tuple(view_one.ViewObject.getEditorMode("LineColor")) == view_mode
+    assert not view_doc.HasPendingTransaction
+    assert not doc.HasPendingTransaction
+    view_doc.UndoMode = 1
+    App.setActiveDocument(doc.Name)
+    assert not view_doc.HasPendingTransaction
+    assert not doc.HasPendingTransaction
+    passed()
+
     case = "locked sources and destinations reject the complete patch"
     editable = line(10)
+    assert not doc.HasPendingTransaction
+    assert not view_doc.HasPendingTransaction
     doc.recompute()
+    levels.assign_elements(doc, levels.read_table(doc), [first], target.identifier)
     edit_level(doc, replace(target, locked=True))
+    assert levels.element_level_id(first) == target.identifier
+    assert levels.element_level_id(editable) is None
+    locked_levels = {level.identifier: level for level in levels.available_levels(doc)}
+    assert locked_levels[target.identifier].locked
+    assert not locked_levels[base.identifier].locked
     before = [snapshot(obj) for obj in (editable, first)]
     undo = doc.UndoCount
     for objects, attributes_patch in (
@@ -242,7 +489,8 @@ try:
     left, right = line(0), line(5)
     scratch.recompute()
     before = [snapshot(obj) for obj in (left, right)]
-    names = [obj.Name for obj in scratch.Objects]
+    names = {obj.Name for obj in scratch.Objects}
+    links = {obj.Name: levels.element_level_id(obj) for obj in scratch.Objects}
     set_weight = line_weights.set_element_index
 
     def fail_second(obj, index, widths):
@@ -258,7 +506,10 @@ try:
         else:
             raise AssertionError("Expected rollback")
     assert [snapshot(obj) for obj in (left, right)] == before
-    assert [obj.Name for obj in scratch.Objects] == names
+    assert {obj.Name for obj in scratch.Objects} == names
+    assert {obj.Name: levels.element_level_id(obj) for obj in scratch.Objects} == links
+    assert not scratch.HasPendingTransaction
+    assert not doc.HasPendingTransaction
     assert not window.isVisible()
     passed()
     report["status"] = "passed"

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtCore, QtWidgets
+from PySide import QtCore, QtGui, QtWidgets
 
 from unistation import attributes, levels, line_weights
 from unistation.attributes import LINE_STYLES
@@ -87,7 +87,7 @@ class LevelManagerCommand:
     slotRedoDocument = schedule_document_refresh
 
     def slotChangedObject(self, obj, prop):
-        if prop in (levels.DATA, PALETTE_DATA, line_weights.WIDTHS):
+        if prop in levels.OBSERVED or prop in (PALETTE_DATA, line_weights.WIDTHS):
             self.schedule_document_refresh(obj.Document)
 
 
@@ -114,13 +114,20 @@ class AssignLevelCommand:
                 return
             objects = selected_objects(tr('Select one or more whole objects.'))
             baseline = levels.read_table(document)
-            _table, records = baseline
-            if records is None:
-                raise levels.LevelError(tr('Create the level table in the Level Manager first.'))
+            records = levels.available_levels(document)
 
-            names = {level.name: level.identifier for level in records}
+            snapshot = levels.membership(document)
+            fallback = levels.default_id(records)
+            labels = {}
+            for level in records:
+                labels[level.name] = labels.get(level.name, 0) + 1
+            names = {}
+            for level in records:
+                label = level.name if labels[level.name] == 1 else "{} ({})".format(
+                    level.name, level.identifier)
+                names[label] = level.identifier
             identifiers = list(names.values())
-            assigned = {levels.element_level_id(obj) or levels.DEFAULT_ID for obj in objects}
+            assigned = {levels.element_level_id(obj, snapshot) or fallback for obj in objects}
             label = tr('Layer')
             if not assigned.issubset(identifiers):
                 label = tr('Select a replacement for the missing level.')
@@ -151,6 +158,12 @@ class NameDelegate(QtWidgets.QStyledItemDelegate):
     def setModelData(self, editor, model, index):
         used = {model.data(model.index(row, NAME), QtCore.Qt.DisplayRole).strip().casefold()
                 for row in range(model.rowCount()) if row != index.row()}
+        text = editor.text().strip()
+        current = model.data(index, QtCore.Qt.DisplayRole)
+        if text and text == (current or "").strip():
+            model.setData(index, text, QtCore.Qt.EditRole)
+            self.report_error("")
+            return
         try:
             name = levels.validate_name(editor.text(), used)
         except levels.LevelError as exc:
@@ -230,17 +243,33 @@ class LevelDialog(QtWidgets.QDialog):
         self.populate(self.baseline[1])
         self.update_actions()
 
-    def populate(self, records):
-        selected = self.selected_name()
-        identifier = selected.data(QtCore.Qt.UserRole) if selected is not None else levels.DEFAULT_ID
+    def _with_default(self, records):
+        records = tuple(records or ())
+        if not records:
+            return (levels.service_default_level(()),)
+        if any(level.default for level in records):
+            return records
+        if any(level.identifier == levels.DEFAULT_ID for level in records):
+            return records
+        return (levels.service_default_level(records),) + records
+
+    def _is_default(self, item):
+        level = self.records.get(item.data(QtCore.Qt.UserRole))
+        return level is not None and level.default
+
+    def populate(self, records, preferred=None):
+        if preferred is None:
+            selected = self.selected_name()
+            preferred = selected.data(QtCore.Qt.UserRole) if selected is not None else levels.DEFAULT_ID
         self.picker.close()
-        self.records = {level.identifier: level for level in records or (levels.DEFAULT_LEVEL,)}
+        shown = self._with_default(records)
+        self.records = {level.identifier: level for level in shown}
         row = 0
         with QtCore.QSignalBlocker(self.table):
             self.table.setRowCount(0)
             for level in self.records.values():
                 item = self.append_level(level)
-                if level.identifier == identifier:
+                if level.identifier == preferred:
                     row = item.row()
         self.table.selectRow(row)
 
@@ -260,7 +289,7 @@ class LevelDialog(QtWidgets.QDialog):
             samples_changed = (colors, widths) != (self.colors, self.widths)
             self.colors, self.widths = colors, widths
             if latest != self.baseline:
-                previous = self.baseline[1] or (levels.DEFAULT_LEVEL,)
+                previous = self.baseline[1] or (levels.service_default_level(()),)
                 if (self.table.state() == QtWidgets.QAbstractItemView.EditingState
                         or self.edited_levels() != previous):
                     self.show_name_error(tr('The level table changed. Reopen the Level Manager to continue.'))
@@ -283,17 +312,20 @@ class LevelDialog(QtWidgets.QDialog):
         self.table.insertRow(row)
         name = QtWidgets.QTableWidgetItem(level.name)
         name.setData(QtCore.Qt.UserRole, level.identifier)
-        if level.identifier == levels.DEFAULT_ID:
+        if level.default:
             font = name.font()
             font.setBold(True)
             name.setFont(font)
             name.setToolTip(tr('Default level'))
         self.table.setItem(row, NAME, name)
         self.table.setItem(row, DESCRIPTION, QtWidgets.QTableWidgetItem(level.description))
+        natives = {COLOR: level.line_color, WEIGHT: level.line_width}
         for column, value in ((COLOR, level.color_index), (STYLE, level.line_style),
                               (WEIGHT, level.weight_index)):
             item = QtWidgets.QTableWidgetItem()
             item.setData(QtCore.Qt.EditRole, value)
+            if value is None and natives.get(column) is not None:
+                item.setData(QtCore.Qt.UserRole, natives[column])
             item.setFlags(item.flags() & ~QtCore.Qt.ItemIsEditable)
             item.setToolTip(tr('Open the attribute picker'))
             self.set_sample(item, column)
@@ -317,6 +349,7 @@ class LevelDialog(QtWidgets.QDialog):
             return
         self.picker.clear()
         index = item.data(QtCore.Qt.EditRole)
+        start = 0 if index is None else index
 
         def choose(value):
             item.setData(QtCore.Qt.EditRole, value)
@@ -324,18 +357,18 @@ class LevelDialog(QtWidgets.QDialog):
 
         if column == COLOR:
             panel = ColorPanel(choose, self.picker.close, self.picker, for_level=True)
-            panel.load(self.colors, index)
+            panel.load(self.colors, start)
             focus = panel.spin
         elif column == STYLE:
             def choose_style(style):
                 choose(LINE_STYLES.index(style))
 
             panel = LineStylePanel(choose_style, self.picker.close, self.picker, for_level=True)
-            panel.load(LINE_STYLES[index])
-            focus = panel.buttons[LINE_STYLES[index]]
+            panel.load(LINE_STYLES[start])
+            focus = panel.buttons[LINE_STYLES[start]]
         else:
             panel = LineWeightPanel(choose, self.picker.close, self.picker, for_level=True)
-            panel.load(index, self.widths)
+            panel.load(start, self.widths)
             focus = panel.spin
         action = QtWidgets.QWidgetAction(self.picker)
         action.setDefaultWidget(panel)
@@ -349,6 +382,17 @@ class LevelDialog(QtWidgets.QDialog):
 
     def set_sample(self, item, column):
         index = item.data(QtCore.Qt.EditRole)
+        if index is None:
+            native = item.data(QtCore.Qt.UserRole)
+            if column == COLOR and native:
+                icon = _color_icon(native)
+            elif column == WEIGHT and native:
+                icon = weight_icon(native, self.table.palette(), 24, 46)
+            else:
+                icon = QtGui.QIcon()
+            item.setIcon(icon)
+            item.setToolTip(tr('Draft value'))
+            return
         if column == COLOR:
             icon = _color_icon(self.colors[index])
         elif column == STYLE:
@@ -371,7 +415,7 @@ class LevelDialog(QtWidgets.QDialog):
 
     def update_actions(self):
         item = self.selected_name()
-        self.remove_button.setEnabled(item is not None and item.data(QtCore.Qt.UserRole) != levels.DEFAULT_ID)
+        self.remove_button.setEnabled(item is not None and not self._is_default(item))
 
     def add_level(self):
         self.show_name_error("")
@@ -385,7 +429,7 @@ class LevelDialog(QtWidgets.QDialog):
 
     def remove_level(self):
         item = self.selected_name()
-        if item is not None and item.data(QtCore.Qt.UserRole) != levels.DEFAULT_ID:
+        if item is not None and not self._is_default(item):
             identifier = item.data(QtCore.Qt.UserRole)
             try:
                 if identifier in levels.used_level_ids(self.document):
@@ -420,9 +464,11 @@ class LevelDialog(QtWidgets.QDialog):
         try:
             _require_idle()
             records = self.edited_levels()
-            levels.save_table(self.document, self.baseline, records)
+            selected = self.selected_name()
+            selected_id = selected.data(QtCore.Qt.UserRole) if selected is not None else None
+            mapping = levels.save_table(self.document, self.baseline, records)
             self.baseline = levels.read_table(self.document)
-            self.records = {level.identifier: level for level in records}
+            self.populate(self.baseline[1], mapping.get(selected_id, selected_id))
         except (levels.LevelError, PaletteError) as exc:
             self.show_name_error(str(exc))
             return False

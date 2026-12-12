@@ -50,9 +50,9 @@ Python tests used 3.12.10; the Qt environment used FreeCAD 1.1.4, Python 3.11.14
 and Qt 6.8.3. These are prior feature checks, not a new publication regression.
 
 The alpha.11 installer passed its manual check on 24 November in the recorded
-scope. That does not automatically accept the new alpha.12 EXE: a short install,
-shortcut-launch and installed Line/Wire smoke check remains pending. Silent
-mode, forced failures and all icon/DPI combinations are not certified.
+scope. Manual alpha.12 installation, shortcut launch, Line and Wire checks
+passed on 2 December. Silent mode, forced failures and all icon/DPI
+combinations remain separate checks.
 No tests, FreeCAD/GUI, setup/uninstall or launcher were run for this publication.
 The EXE is unsigned. [Testing details](testing.md).
 
@@ -78,6 +78,7 @@ publication state. [Build instructions](../packaging/installer/BUILD.md).
 `%APPDATA%\FreeCAD\v1-1\Mod`. FreeCAD в комплект не входит.
 
 Целевые и ручные пробы Line/Wire приняты в своём объёме. Ручная проверка
-установщика alpha.11 также принята; короткая проба нового EXE alpha.12
-остаётся отдельным шагом. Для публикации тесты и приложения не запускались.
+установщика alpha.11 также принята. 2 декабря пройдена ручная проверка
+установки alpha.12, запуска ярлыком, Line и Wire в зафиксированном объёме. Для публикации тесты и
+приложения не запускались.
 EXE сохранён побайтно, предыдущие выпуски остаются доступными.

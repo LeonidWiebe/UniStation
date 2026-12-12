@@ -1,0 +1,26 @@
+# Source files and external data
+
+This repository contains UniStation sources, test scenarios, build tools,
+required source assets and public documentation. The exact publication
+inventory is `packaging/source-files.json`. [Development workflow](development.md).
+
+FreeCAD portable distributions, SDKs, third-party source trees, downloaded
+archives, completed installers, immutable snapshots and raw test output are
+external data. They are not committed here. Installers and their manifests
+belong in GitHub Releases. Profiles and private drawings stay local.
+
+On the maintainer's workstation all new static data is stored in
+`C:/projects/ustatic/`, using `research/`, `dist/`, `handoff/` and `test-output/`.
+Active task records, temporary work, website files and mutable profiles remain
+in the surrounding local workspace, outside this repository's public inventory.
+Other contributors may use their own external storage paths.
+
+Supply build dependency and output paths explicitly. Check pinned hashes before
+using external inputs. Never overwrite published installers, source archives,
+manifests or completed evidence when updating working documentation.
+Historical paths in those immutable files remain historical values.
+
+Git history preserves committed source changes. It does not back up ignored
+files, uncommitted changes or the external static-data store; back those up
+separately. Repository source updates do not execute FreeCAD or tests and do
+not establish acceptance of a newly built installer.

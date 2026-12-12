@@ -15,6 +15,8 @@ a small non-confidential example if needed. Avoid complete profiles and private
 drawings. [Known limitations](docs/status.md) include unresolved lifecycle,
 selection and palette observations.
 
+[Source inventory, Git hooks and regular saving](docs/development.md).
+
 ## Proposing a change
 
 Use a short branch and a pull request with a concrete description. Preserve

@@ -1,4 +1,10 @@
-# Windows installer alpha.12
+# Windows installer
+
+Local candidate alpha.13 includes the accepted post-audit changes. Its own
+installation and shortcut/feature checks are pending.
+[Candidate notes](release-v0.1.0-alpha.13.md) · [Check](../packaging/installer/USER-CHECK.md).
+
+Published release: alpha.12.
 
 [Download setup](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.12/UniStation-0.1.0-alpha.12-win64-setup.exe) · [Release notes](release-v0.1.0-alpha.12.md).
 
@@ -30,9 +36,9 @@ automatically, including with /S; there is no extra confirmation or success
 message. Cleanup errors identify the remaining path. A failed move leaves
 the service folder in Mod. Drawings and FreeCAD preferences are not reset.
 
-The alpha.11 installer passed a manual check in the recorded scope. A short
-installation/installed-feature check of alpha.12 is still pending. The EXE is
-unsigned; full regression, silent mode and forced recovery are not certified.
+The alpha.11 installer passed a manual check in the recorded scope. Manual
+alpha.12 installation, shortcut launch, Line and Wire checks passed on 2 December. The EXE is unsigned. Full regression, silent mode and forced recovery
+remain separate checks.
 [Detailed guide](../packaging/installer/USER-GUIDE.md) ·
 [Check](../packaging/installer/USER-CHECK.md) ·
 [Build](../packaging/installer/BUILD.md).

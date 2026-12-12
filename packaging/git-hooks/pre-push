@@ -1,0 +1,2 @@
+#!/bin/sh
+exec python tools/repository_guard.py --pre-push "$@"

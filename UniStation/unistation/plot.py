@@ -49,6 +49,11 @@ def _planar_shape(obj):
 
 def _plot_objects(document, objects):
     records = {level.identifier: level for level in levels.available_levels(document)}
+    membership = levels.membership(document)
+    try:
+        fallback = levels.default_id(records.values())
+    except levels.LevelError:
+        fallback = None
     geometry = []
     seen = set()
     candidates = document.Objects if objects is None else objects
@@ -63,7 +68,7 @@ def _plot_objects(document, objects):
             if objects is not None:
                 raise PlotError(tr('“{}” is not supported for plotting in the XY plane.').format(obj.Label))
             continue
-        identifier = levels.element_level_id(obj) or levels.DEFAULT_ID
+        identifier = levels.element_level_id(obj, membership) or fallback
         level = records.get(identifier)
         if level is None:
             raise PlotError(tr('“{}” refers to a missing level. Assign an existing level first.').format(obj.Label))

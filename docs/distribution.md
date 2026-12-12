@@ -19,4 +19,5 @@ taken from the hash-pinned alpha.2 archive when rebuilding. Old versions and tag
 remain available unchanged. Addon Manager delivery is not yet provided.
 
 Alpha.11 installer manual acceptance and the accepted Line/Wire feature checks
-retain their scopes. The new alpha.12 EXE's own installation smoke remains pending.
+retain their scopes. Manual alpha.12 installation, shortcut launch, and the
+installed Line and Wire checks passed on 2 December.

@@ -1,7 +1,6 @@
-# Alpha.12 installation
+# Проверка локальной поставки
 
-Use the [installer guide](../docs/installer.md) and
-[short package check](installer/USER-CHECK.md). FreeCAD is installed separately. Default Mod:
-`%APPDATA%\FreeCAD\v1-1\Mod`. The alpha.11 installer and Line/Wire feature
-checks retain their earlier acceptance scopes; the new alpha.12 EXE's own
-installation/installed-feature smoke is pending.
+Для alpha.13 используйте [целевой сценарий](installer/USER-CHECK.md): установка,
+ярлык, Line/Wire и штатные Draft Layer с возвратом оформления, затем удаление.
+Прогон нового EXE пока не выполнялся. Автоматический прогон согласуется отдельно.
+Прежняя ручная приёмка alpha.12 не переносится на новый EXE.

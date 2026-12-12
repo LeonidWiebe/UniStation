@@ -69,13 +69,17 @@ def table_object(document):
 
 
 def indexed_objects(document):
+    """Element indexes only. A Draft layer stores the same name as a plain integer."""
+    from unistation.draft_layer_storage import draft_type
+
     result = []
     for obj in document.Objects:
-        if INDEX in obj.PropertiesList:
-            if obj.getTypeIdOfProperty(INDEX) != "App::PropertyIntegerConstraint":
-                raise PaletteError(tr('An element has a damaged UniStation line weight index.'))
-            require_index(getattr(obj, INDEX))
-            result.append(obj)
+        if INDEX not in obj.PropertiesList or draft_type(obj) == "Layer":
+            continue
+        if obj.getTypeIdOfProperty(INDEX) != "App::PropertyIntegerConstraint":
+            raise PaletteError(tr('An element has a damaged UniStation line weight index.'))
+        require_index(getattr(obj, INDEX))
+        result.append(obj)
     return result
 
 
@@ -108,6 +112,8 @@ def ensure_table_in_transaction(document):
         table.addProperty("App::PropertyFloatList", WIDTHS, GROUP,
                           "32 экранные ширины для индексов 0..31, в пикселях. Не миллиметры печати.")
         setattr(table, WIDTHS, list(widths))
+        from unistation.levels import refresh_managed_weights
+        refresh_managed_weights(document, widths)
         table.setEditorMode(SCHEMA, 1)
         table.setEditorMode(WIDTHS, 1)
         view = getattr(table, "ViewObject", None)

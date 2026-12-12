@@ -107,7 +107,8 @@ def _attribute_labels(obj):
     width = getattr(view, "LineWidth", None)
     if width is not None:
         value = tr('{:g} px').format(float(width))
-        if line_weights.INDEX in obj.PropertiesList:
+        if (line_weights.INDEX in obj.PropertiesList
+                and obj.getTypeIdOfProperty(line_weights.INDEX) == "App::PropertyIntegerConstraint"):
             try:
                 index = line_weights.require_index(getattr(obj, line_weights.INDEX))
                 value = tr('Index {0}: screen width {1:g} px').format(index, float(width))
@@ -189,7 +190,7 @@ class LevelDisplay(QtCore.QObject):
     slotRedoDocument = slotUndoDocument
 
     def slotChangedObject(self, _obj, prop):
-        if prop in (levels.DATA, levels.SCHEMA, levels.ELEMENT_LEVEL):
+        if prop in levels.OBSERVED or prop == levels.ELEMENT_LEVEL:
             self.timer.start(0)
 
     def update_selection(self):

@@ -33,6 +33,11 @@ These controls are included in the published alpha.12 build.
 
 ## Layers and attributes
 
+The instructions below describe the published alpha.12. The local checkout
+after alpha.12, now packaged in local alpha.13, uses native Draft Layer
+membership and adds a setting for appearance recovery on return from Draft.
+[Candidate layer workflow](layers-draft.md).
+
 Open Level Manager. Add/edit layers and click Apply; the modeless manager stays
 open and remains bound to its document. Choose the active layer on Attributes.
 Layers are stored in FCStd. Global Display/Freeze affect model display and
@@ -85,3 +90,12 @@ Plot/Global Freeze. Сохраняйте документ в FCStd. Ограни
 пока включён флажок **«Продолжать выполнение»**. В Wire тип сегмента задаётся
 переключателями **Линия / Дуга**. Для дуги укажите центр и конец. После выбора
 центра AxisFlow переходит в полярный режим. [Быстрый старт](installation.md).
+
+## Working sources after alpha.13
+
+Move, Copy, Change Attributes and layer assignment accept supported elements
+inside ordinary groups, including shared Draft Layer membership. Spatial
+Part/Body containers and real dependencies remain excluded. Copying an
+individual element places its copy outside ordinary groups. These fixes
+are in the working checkout and are not part of the existing alpha.13 EXE.
+[Targeted acceptance](testing.md).

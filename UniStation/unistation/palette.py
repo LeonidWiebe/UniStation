@@ -466,7 +466,7 @@ def release_rgb(document, objects):
 
 
 def replace_palette(document, colors, title=tr('UniStation: load palette')):
-    """Store a validated table and repaint only PaletteIndex objects in this document."""
+    """Store a validated table and repaint indexed and by-layer colors."""
     table = _require_table(colors)
     same_document(document)
     classify_palettes(document)
@@ -483,8 +483,10 @@ def replace_palette(document, colors, title=tr('UniStation: load palette')):
             current = _create_palette(document, table)
         else:
             _store_colors(current, table)
-        for obj in indexed_objects(document):
-            _repaint_index(obj, table)
+        from unistation.levels import membership, refresh_managed_colors
+        snapshot = membership(document)
+        refresh_managed_colors(document, table)
+        _repaint_document_colors(document, table, snapshot)
         document.recompute()
 
     _transaction(document, title, change)
@@ -576,6 +578,57 @@ def _repaint_index(obj, colors):
     obj.UstnColorIndex = (index, 0, 255, 1)
     obj.ViewObject.LineColor = _line_color(colors[index])
     obj.ViewObject.setEditorMode("LineColor", 1)
+
+
+def _paint_line_color(obj, rgb):
+    """Set the displayed color. Mode, index, and editor mask stay as they are."""
+    _require_view(obj)
+    obj.ViewObject.LineColor = _line_color(rgb)
+
+
+def _repaint_document_colors(document, table, snapshot):
+    """Own index uses the element palette; by-layer uses the current layer.
+
+    ``snapshot`` is the one Group read for this operation. By-layer color is
+    taken from that membership even when the element has no PaletteIndex and
+    even when its current LineColor differs from the layer. Draft propagation
+    is not required. The saved direct color and the color mode are not written.
+    Extra view fields captured before the color write are put back afterwards.
+    """
+    from unistation.attributes import COLOR_SOURCE
+    from unistation.draft_layer_storage import draft_type, read_layers
+    from unistation.levels import (
+        DEFAULT_ID, capture_element, element_level_id, element_level_sources,
+        restore_captured_extras,
+    )
+
+    stored = {record.identifier: record for record in read_layers(document)}
+    fallback = next((record.identifier for record in stored.values() if record.default), DEFAULT_ID)
+    for obj in document.Objects:
+        if draft_type(obj) in ("Layer", "LayerContainer"):
+            continue
+        if getattr(obj, "ViewObject", None) is None:
+            continue
+        inherited = bool(element_level_sources(obj) & COLOR_SOURCE)
+        own_index = _color_mode(obj) == MODE_INDEX
+        if not inherited and not own_index:
+            continue
+        capture = capture_element(obj)
+        painted = False
+        if inherited:
+            identifier = element_level_id(obj, snapshot) or fallback
+            level = stored.get(identifier)
+            if level is not None and level.color_index is not None:
+                _paint_line_color(obj, table[level.color_index])
+                painted = True
+            elif level is not None and level.line_color is not None:
+                _paint_line_color(obj, level.line_color)
+                painted = True
+        if not painted and own_index:
+            _repaint_index(obj, table)
+            painted = True
+        if painted:
+            restore_captured_extras(obj, capture)
 
 
 def _ensure_color_properties(obj, index):

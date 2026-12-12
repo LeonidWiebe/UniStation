@@ -1,8 +1,31 @@
+import math
 import unittest
-from types import SimpleNamespace
 from test_line import Backend, Vector
 from unistation.circle import CircleSession
 from unistation.line import PointResult
+
+
+def compass_frame(origin, normal, u, v):
+    return {
+        "origin": tuple(float(value) for value in origin),
+        "planeU": tuple(float(value) for value in u),
+        "planeV": tuple(float(value) for value in v),
+        "planeN": tuple(float(value) for value in normal),
+    }
+
+
+def copy_frame(frame):
+    return {key: tuple(frame[key]) for key in ("origin", "planeU", "planeV", "planeN")}
+
+
+# XY compass, and a right-handed Y-normal plane through (0, 4, 25).
+ORDINARY_PLANE = compass_frame((0, 0, 0), (0, 0, 1), (1, 0, 0), (0, 1, 0))
+SHIFTED_PLANE = compass_frame((0, 4, 25), (0, 1, 0), (1, 0, 0), (0, 0, -1))
+CURRENT_PLANE = "Choose a point in the current compass plane."
+
+
+def plane_vectors(frame):
+    return (frame["planeU"], frame["planeV"], frame["planeN"])
 
 
 class CircleBackend(Backend):
@@ -17,12 +40,31 @@ class CircleBackend(Backend):
     def clear_preview(self):
         self.preview_radius = None
 
+    def set_circle_plane(self, u, v, normal):
+        self.circle_plane = (tuple(u), tuple(v), tuple(normal))
+
+
+class CircleApi:
+    def __init__(self, on_point, on_end):
+        self.on_point = on_point
+        self.on_end = on_end
+        self.frame = copy_frame(ORDINARY_PLANE)
+
+    def getPoint(self, **kwargs):
+        self.on_point(**kwargs)
+
+    def endSession(self):
+        self.on_end()
+
+    def getCompassInfo(self):
+        return copy_frame(self.frame)
+
 
 class CircleTests(unittest.TestCase):
     def setUp(self):
         self.backend = CircleBackend()
         self.ends = 0
-        self.api = SimpleNamespace(getPoint=self.capture, endSession=self.end)
+        self.api = CircleApi(self.capture, self.end)
         self.session = CircleSession(self.backend, self.api)
         self.session.start()
 
@@ -41,6 +83,7 @@ class CircleTests(unittest.TestCase):
         self.assertEqual(len(self.backend.created), 1)
         self.assertEqual(self.backend.created[0][0].x, 1)
         self.assertEqual(self.backend.created[0][1], 5)
+        self.assertEqual(self.backend.circle_plane, plane_vectors(ORDINARY_PLANE))
         self.assertEqual(self.ends, 1)
 
     def test_zero_radius_can_be_retried(self):
@@ -59,12 +102,39 @@ class CircleTests(unittest.TestCase):
         self.assertEqual(self.backend.created, [])
 
     def test_tilted_translated_plane(self):
-        session = CircleSession(self.backend, self.api, origin=Vector(0, 4, 25),
-                                normal=(0, 1, 0))
+        self.api.frame = copy_frame(SHIFTED_PLANE)
+        session = CircleSession(self.backend, self.api, origin=Vector(0, 4, 25))
         session.start()
+        session.point(Vector(3), True)
+        self.assertIsNone(session.first)
+        self.assertEqual(self.backend.errors[-1], CURRENT_PLANE)
         session.point(Vector(0, 4, 25), True)
         session.point(Vector(3, 4, 29), True)
         self.assertEqual(self.backend.created[0][1], 5)
+        self.assertEqual(self.backend.circle_plane, plane_vectors(SHIFTED_PLANE))
+
+    def test_active_session_follows_changed_compass(self):
+        self.session.point(Vector(0), True)
+        self.assertEqual((self.session.first.x, self.session.first.y, self.session.first.z),
+                         (0, 0, 0))
+        self.assertEqual(self.backend.circle_plane, plane_vectors(ORDINARY_PLANE))
+        self.api.frame = copy_frame(SHIFTED_PLANE)
+        self.session.point(Vector(5), True)
+        self.assertEqual(self.backend.errors[-1], CURRENT_PLANE)
+        self.assertEqual(self.backend.created, [])
+        self.assertFalse(self.session.closed)
+        self.assertEqual((self.session.first.x, self.session.first.y, self.session.first.z),
+                         (0, 0, 0))
+        self.session.move(Vector(5))
+        self.assertIsNone(self.backend.preview_radius)
+        self.session.move(Vector(3, 4, 29))
+        self.assertAlmostEqual(self.backend.preview_radius, math.sqrt(866))
+        self.session.point(Vector(3, 4, 29), True)
+        center, radius = self.backend.created[0]
+        self.assertEqual((center.x, center.y, center.z), (0, 0, 0))
+        self.assertAlmostEqual(radius, math.sqrt(866))
+        self.assertEqual(self.backend.circle_plane, plane_vectors(SHIFTED_PLANE))
+        self.assertEqual(self.ends, 1)
 
     def test_finish_and_cancel_discard(self):
         self.session.point(Vector(0), True)
@@ -122,6 +192,7 @@ class CircleAxisFlow:
         self.fail_confirm = False
         self.fail_base = False
         self.callbacks = {}
+        self.frame = copy_frame(ORDINARY_PLANE)
 
     def getPoint(self, **callbacks):
         self.callbacks = callbacks
@@ -143,6 +214,9 @@ class CircleAxisFlow:
 
     def endSession(self):
         self.ends += 1
+
+    def getCompassInfo(self):
+        return copy_frame(self.frame)
 
 
 class CircleResultTests(unittest.TestCase):
@@ -183,14 +257,14 @@ class CircleResultTests(unittest.TestCase):
         ])
         self.assertIs(self.session.submit_point(Vector(9, 9, 0)), PointResult.CLOSED)
         self.assertIs(self.session.axisflow.callbacks["callback"](Vector(8, 8, 0), True),
-                      PointResult.CLOSED)
+                      None)
         self.assertEqual(len(self.session.backend.created), 1)
         self.assertEqual(self.session.axisflow.ends, 1)
         self.assertEqual(self.session.backend.closed, 1)
         self.assertEqual(len(self.session.axisflow.events), 2)
 
     def test_rejections_keep_state_and_retry_clears_error(self):
-        plane = "Choose a point in the working plane captured at command start."
+        plane = CURRENT_PLANE
         radius = "Choose a finite, non-zero radius."
         before_center = (
             (Vector(float("nan")), "Coordinates must be finite."),
@@ -244,7 +318,11 @@ class CircleResultTests(unittest.TestCase):
 
     def test_tilted_plane_keeps_world_coordinates(self):
         origin = Vector(0, 4, 25)
-        session = self.make_session(origin=origin, normal=(0, 1, 0))
+        session = self.make_session(origin=origin)
+        session.axisflow.frame = copy_frame(SHIFTED_PLANE)
+        self.assertIs(session.submit_point(Vector(3, 0, 0)), PointResult.REJECTED)
+        self.assertEqual(session.last_error, CURRENT_PLANE)
+        self.assertEqual(session.axisflow.events, [])
         center = Vector(0, 4, 25)
 
         self.assertIs(session.submit_point(center), PointResult.ACCEPTED)
@@ -262,8 +340,30 @@ class CircleResultTests(unittest.TestCase):
         stored, radius = session.backend.created[0]
         self.assertEqual((stored.x, stored.y, stored.z), (0, 4, 25))
         self.assertEqual(radius, 5)
+        self.assertEqual(session.backend.circle_plane, plane_vectors(SHIFTED_PLANE))
         self.assertEqual(len(session.axisflow.events), 2)
         self.assertEqual(session.axisflow.ends, 1)
+
+    def test_compass_change_keeps_center(self):
+        self.assertIs(self.session.submit_point(Vector(0, 0, 0)), PointResult.ACCEPTED)
+        saved = list(self.session.axisflow.events)
+        self.session.axisflow.frame = copy_frame(SHIFTED_PLANE)
+        rejected = self.session.submit_point(Vector(5, 0, 0))
+        self.assertIs(rejected, PointResult.REJECTED)
+        self.assertEqual(self.session.last_error, CURRENT_PLANE)
+        self.assertEqual((self.session.first.x, self.session.first.y, self.session.first.z),
+                         (0, 0, 0))
+        self.assertEqual(self.session.axisflow.events, saved)
+        self.assertEqual(self.session.backend.created, [])
+        self.assertFalse(self.session.closed)
+        created = self.session.submit_point(Vector(3, 4, 29))
+        self.assertIs(created, PointResult.CREATED)
+        stored, radius = self.session.backend.created[0]
+        self.assertEqual((stored.x, stored.y, stored.z), (0, 0, 0))
+        self.assertAlmostEqual(radius, math.sqrt(866))
+        self.assertEqual(self.session.backend.circle_plane, plane_vectors(SHIFTED_PLANE))
+        self.assertEqual(self.session.axisflow.events, saved)
+        self.assertEqual(self.session.axisflow.ends, 1)
 
     def test_submit_orders_sync_and_callback_does_not(self):
         callback = self.session.axisflow.callbacks["callback"]
@@ -483,8 +583,7 @@ class CircleResultTests(unittest.TestCase):
         self.assertEqual(self.session.last_error, "Coordinates must be finite.")
         self.assertEqual(other.last_error, "")
         self.assertIs(other.point(Vector(0, 0, 3), True), PointResult.REJECTED)
-        self.assertEqual(other.last_error,
-                         "Choose a point in the working plane captured at command start.")
+        self.assertEqual(other.last_error, CURRENT_PLANE)
         self.assertEqual(self.session.last_error, "Coordinates must be finite.")
         self.assertIsNot(self.session, other)
         self.assertFalse(self.session.closed)
