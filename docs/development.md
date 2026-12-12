@@ -5,6 +5,11 @@ Develop the workbench in a clone of
 The repository root contains `UniStation/`, `tests/`, `tools/`, `packaging/`
 and `docs/`. Do not copy release snapshots between development directories.
 
+Choose one checkout for the source, tests, build tools and public documentation.
+Keep retired root trees and release clones in external archives. Local entry
+points may delegate to the chosen checkout; keep their implementation there,
+so a source update cannot leave another active copy of a build or test tool.
+
 ## Configure a clone
 
 Use Git and Python 3.11 or newer. From the repository root:
@@ -25,13 +30,13 @@ complete secret scanner. Never bypass these hooks for routine publication.
 
 New or removed files require a deliberate inventory update and manual review.
 Keep the list sorted. A policy/inventory change must be reviewed and committed
-manually before scheduled checkpoint saving resumes.
+manually before checkpoint saving can use the updated policy.
 
 ## Save work regularly
 
 Start each package on a short `work/`, `fix/` or `feature/` branch from current
-`main`. Save a meaningful commit and push after each completed stage. A daily
-local checkpoint can also run:
+`main`. Save a meaningful commit and push after each completed stage. Run the
+helper manually from the checkout root:
 
 ```text
 python tools/save-project.py --push
@@ -47,6 +52,46 @@ progress; it is not acceptance. GitHub contains only commits actually pushed.
 Use a descriptive `--message` for a completed stage; use `--check-only` to
 validate without staging, committing or sending anything. Keep credentials in
 the operating system's Git credential manager, outside the repository.
+
+No daily schedule is enabled by these instructions. The maintainer's earlier
+daily checkpoint automation is paused; do not resume it without a new request.
+
+## Manual branch and merge cycle
+
+Start with a clean checkout and choose a new branch name for the task:
+
+```text
+git fetch origin
+git switch -c work/topic origin/main
+```
+
+Make the scoped changes, inspect the diff and perform only the agreed checks.
+For files already in the approved inventory, save and send the branch:
+
+```text
+python tools/repository_guard.py
+python tools/save-project.py --message "Describe the completed change" --push
+git diff --stat origin/main...HEAD
+git diff origin/main...HEAD
+python tools/repository_guard.py --commit HEAD
+```
+
+Review the actual branch diff and evidence before advancing `main`. With a
+clean checkout and no divergent changes, use a fast-forward:
+
+```text
+git fetch origin
+git switch main
+git merge --ff-only origin/main
+git merge --ff-only work/topic
+git push origin main
+git switch work/topic
+```
+
+If the branch or `main` has diverged, stop and review the integration separately.
+Do not solve it with force-push or a destructive reset. Verify the remote SHA
+after sending; keep the task branch for its history. A source-saving check does
+not replace an agreed product test or constitute feature acceptance.
 
 ## Review and release
 

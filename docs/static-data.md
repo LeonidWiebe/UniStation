@@ -15,6 +15,12 @@ Active task records, temporary work, website files and mutable profiles remain
 in the surrounding local workspace, outside this repository's public inventory.
 Other contributors may use their own external storage paths.
 
+Retired development trees and publication clones are external archives too.
+Preserve their uncommitted changes, index, refs and complete file snapshots
+before removing them from the workspace. Keep linked Git worktrees together;
+if relocated, repair their links and verify the original branch/index state.
+Do not use an archived release checkout as an additional development base.
+
 Supply build dependency and output paths explicitly. Check pinned hashes before
 using external inputs. Never overwrite published installers, source archives,
 manifests or completed evidence when updating working documentation.
