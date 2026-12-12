@@ -7,14 +7,19 @@ acceptance are recorded separately.
 
 The working-source fix permits a line and a closing circular arc with two
 distinct vertices. The straight-close requirement remains three vertices.
-Static review and regression preparation are complete; targeted execution
-awaits agreement. No new Python, FreeCAD or GUI run is claimed here.
 
-Proposed checks: all 27 tests in `tests/test_wire.py`, then the four FreeCAD
-1.1.4 Qt scenarios `wire_center_arc`, `wire_closed_button`,
-`wire_closed_first_point_world` and `wire_insufficient_points`.
-The extended arc scenario covers the two-edge closed Part.Wire, preview,
-compass-mode restoration and Undo/Redo. Prior results below retain their scope.
+On 12 December, all 27 tests in `tests/test_wire.py` passed with Python 3.11.13.
+The first FreeCAD 1.1.4 / Python 3.11.14 / Qt 6.8.3 run passed three of four
+selected scenarios: `wire_closed_button`, `wire_center_arc` and
+`wire_insufficient_points`. The extended arc check passed the two-edge closed
+Part.Wire, exact radius/length, preview, compass-mode restoration and Undo/Redo.
+
+`wire_closed_first_point_world` stopped at its old all-document object count.
+Its fixture now checks exactly one geometry object plus closure, validity and
+three edges, separately from document metadata. A one-case retry is pending;
+the four-case run is not reported as passed. Production and Python test files
+are unchanged since the successful 27-test run. Prior results below retain
+their original scope; existing installers do not contain this source change.
 
 ## Local alpha.13 candidate — 8 December 2026
 
