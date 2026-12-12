@@ -2,6 +2,9 @@
 
 ## Working fixes after alpha.13
 
+Wire can close a two-vertex line-and-arc contour. Straight closing still needs
+three vertices. [Targeted checks](docs/testing.md#fix-003-two-vertex-arc-closure).
+
 FIX-002 supports eligible objects inside ordinary groups, including Draft Layer
 membership. Native RGB layer colors are shown in Change Attributes. These
 working-source fixes are not in the existing alpha.13 installer.

@@ -14,12 +14,19 @@ selected scenarios: `wire_closed_button`, `wire_center_arc` and
 `wire_insufficient_points`. The extended arc check passed the two-edge closed
 Part.Wire, exact radius/length, preview, compass-mode restoration and Undo/Redo.
 
-`wire_closed_first_point_world` stopped at its old all-document object count.
-Its fixture now checks exactly one geometry object plus closure, validity and
-three edges, separately from document metadata. A one-case retry is pending;
-the four-case run is not reported as passed. Production and Python test files
-are unchanged since the successful 27-test run. Prior results below retain
-their original scope; existing installers do not contain this source change.
+`wire_closed_first_point_world` initially stopped at its old all-document
+object count. Its fixture was corrected to require exactly one geometry object,
+valid closed geometry and three edges, separately from document metadata.
+The agreed one-case retry passed (1/1). It confirmed one Wire plus the four
+support objects UstnColorPalette, UstnLineWeightTable, Layer and LayerContainer.
+All four distinct selected scenarios therefore passed across the initial run
+and this targeted retry; the first four-case run remains recorded as 3/4.
+
+Production and Python test files did not change after the successful 27-test
+run, and the other three Qt functions did not change before the retry.
+These are targeted automated checks, not a complete regression or a new
+manual acceptance. Prior results below retain their original scope; existing
+installers do not contain this source change.
 
 ## Local alpha.13 candidate — 8 December 2026
 

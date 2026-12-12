@@ -62,8 +62,9 @@ These changes were merged into the working checkout on 12 December after
 the alpha.13 build. Existing installers were not rebuilt or republished.
 FIX-003 is implemented in the working sources: a circular arc can close a Wire
 with two distinct vertices, while straight closing still needs three.
-The 27 Python tests and the D-contour Qt check passed; the first-point closing
-fixture still awaits its targeted retest. This is not a new installer. [Check status](testing.md#fix-003-two-vertex-arc-closure).
+The 27 Python tests and four distinct targeted Qt scenarios passed across
+the initial run and a one-case fixture retest. This is not a full regression
+or a new installer. [Check status](testing.md#fix-003-two-vertex-arc-closure).
 PDF work is deferred until the drawing workflow needs printing.
 Project configuration, external layer libraries, cells, references and saved
 views remain planned. [Development workflow](development.md).

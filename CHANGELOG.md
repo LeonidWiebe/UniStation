@@ -3,9 +3,9 @@
 ## Working changes after alpha.13 — 2026-12-12
 
 - Allow a Wire with two distinct vertices to close with a circular arc. Keep
-  the three-vertex requirement for a straight closing segment. The 27 Python
-  checks and D-contour Qt check passed; the first-point fixture retest remains
-  pending. Existing installers do not contain this source change.
+  the three-vertex requirement for a straight closing segment. Targeted checks
+  passed: 27 Python tests and four distinct Qt scenarios across the initial
+  run and a one-case fixture retest. Existing installers are unchanged.
 - Accept supported elements in ordinary and nested groups for Move/Copy and
   attribute/layer operations, retaining spatial-container and dependency guards.
 - Display a native Draft layer RGB color in Change Attributes when no palette
