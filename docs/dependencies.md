@@ -30,6 +30,13 @@ complete source ZIP. The Git repository itself contains no AxisFlow binary.
 FreeCAD, Python, Qt/PySide, Coin/pivy and OCC come from the separate FreeCAD
 installation. Matching Python package names do not establish compatibility.
 
+A separate static investigation of the FreeCAD 26.3 portable on 8 December
+found Python 3.13.18, while the accepted AxisFlow binary imports python311.dll.
+It requires a separately agreed compatible binary/SDK before a runtime trial.
+The investigation used an earlier alpha.13 source snapshot, not every later
+main revision. FreeCAD 26.3 support and full ABI compatibility are not claimed;
+the declared range remains 1.1.1–1.1.4.
+
 ## APIs
 
 Point commands use AxisFlow getPoint/endSession/setPlane/isActive. Explicit
@@ -41,7 +48,8 @@ Required input capabilities are checked before ownership. Geometry factories,
 transactions, views and selection are provided by FreeCAD/Draft/Part.
 
 UniStation Python needs no compilation. TS/QM sources and catalogs are included.
-The current catalog has 453 finished entries for each of English and Russian.
+The current TS sources contain 469 finished, nonempty message entries for each
+of English and Russian; the existing QM files are included unchanged.
 See [installation](installation.md), [distribution](distribution.md) and
 [notices](../THIRD_PARTY_NOTICES.md).
 

@@ -36,8 +36,14 @@ Straight-only Wire uses Draft. A Wire with arcs is one `Part::Feature` whose
 `Part.Wire` holds exact straight and circular edges. Separate Coin nodes
 display the temporary circle and guide radii.
 
+A confirmed closing arc can join the second vertex back to the first,
+creating one valid two-edge contour. Straight Close still requires three
+vertices, since a two-vertex straight closure would retrace the same segment.
+
 Transactions encompass geometry creation and new-object indexed attributes.
-Failures abort the transaction. Post-commit result selection is a separate UI
+Failures abort the transaction; with Undo disabled, the operation also tracks
+pre-existing objects and attempts explicit cleanup of newly created geometry.
+Post-commit result selection is a separate UI
 step controlled by a preference. Active drawing attributes are reread before
 commit and can update the same Coin preview nodes during input.
 
@@ -56,7 +62,13 @@ clears on context changes. Its close action leaves drawing active.
 
 `palette.py`, `attributes.py` and `line_weights.py` maintain document-owned
 `Ustn` metadata. Active attributes apply to new objects; separate palette tools
-can change existing supported objects. levels.py and element_attributes.py store FCStd layer definitions, assignments and persistent attribute sources; level visibility/UI adapters enforce supported display and Lock behavior. The direct PDF pipeline exports planar XY geometry.
+can change existing supported objects. Native Draft Layer.Group is the source
+of membership. UniStation retains own element appearance and persistent attribute
+sources separately, and restores appearance on return from Draft automatically
+or after the configured question. FCStd metadata, layer visibility/UI adapters
+and supported-operation Lock remain document-owned. [Layer workflow](layers-draft.md).
+The direct PDF pipeline exports limited planar XY geometry; the full drawing
+output/printing stage is deferred.
 
 ## По-русски
 
@@ -66,6 +78,10 @@ callbacks и освобождением ресурсов. Предпросмот
 Line создаёт каждый отрезок отдельной транзакцией. Wire сохраняет все
 принятые сегменты одной транзакцией при завершении. Смешанная линия состоит
 из прямых и точных круговых рёбер Part.
+
+Замыкающая дуга допускает две вершины, прямое замыкание — три. Членство хранится
+в штатном Draft Layer.Group, собственное оформление сохраняется отдельно и
+восстанавливается при возвращении из Draft согласно настройке.
 
 Circle/Arc читают текущее состояние компаса. Принятые мировые точки Arc
 сохраняются. Живые атрибуты обновляют Coin, затем перечитываются перед commit.

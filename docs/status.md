@@ -1,5 +1,10 @@
 # Current status — 12 December 2026
 
+The accepted functional source baseline is `940a323` (FIX-003). Main may also
+contain later documentation changes. The working checkout is the source of
+truth; versioned installers remain immutable earlier snapshots.
+[Source/installer matrix](distribution.md#source-and-artifact-identities--12-december-2026).
+
 Alpha.12 is the published prerelease, with Line continuation and exact circular
 Wire segments, toolbar-width restoration, FreeCAD/Windows icons and updated
 uninstall behavior. [Release notes](release-v0.1.0-alpha.12.md).
@@ -20,8 +25,8 @@ acceptance, static package inspection and installer execution are separate.
 
 ## Local alpha.13 candidate — 8 December 2026
 
-The accepted post-audit working sources are packaged in a new local Windows
-candidate. [Changes and limits](release-v0.1.0-alpha.13.md) ·
+The 8 December post-audit source snapshot is packaged in a local Windows
+candidate. Later FIX-002/003 changes are source-only. [Changes and limits](release-v0.1.0-alpha.13.md) ·
 [Draft Layer workflow](layers-draft.md). Prior source checks retain their scope.
 The alpha.13 installer passed manual testing on 8 December in the recorded
 scope; individual steps and the environment were not listed. Full regression
@@ -32,7 +37,7 @@ Alpha.12 remains the published release.
 
 ## Working changes after alpha.12
 
-The local `work/audit-step1` checkout uses native Draft Layer membership.
+Current working sources use native Draft Layer membership.
 UniStation keeps each element’s own appearance separately. On return from Draft,
 it restores that appearance automatically by default, with an option to ask
 when the two appearances differ. Integration passed 39/39, recovery 14/14 and
@@ -51,7 +56,7 @@ and TEST-003/004. [Layer workflow acceptance](testing.md) ·
 | Circle lifecycle / AF-002 | Historical native access violation during lifecycle checks remains unresolved; ownership was not established. Finish/cancel Circle before switching documents/workbenches as a precaution, not a proven fix. |
 | Reset / key-in | Corrected right-click Reset has no separate complete acceptance; earlier coordinate-entry/focus scenarios remain open. AxisFlow is primary point input. |
 | Palette / Locate | Earlier Undo/failure/read-only, JSON validation and compound-click observations remain recorded; publication does not establish their resolution. |
-| TEST-003/004 | Test fixes accepted in the local `work/audit-step1` checkout. Unit results were 77/77 and 9/9, with three targeted Qt scenarios passing. |
+| TEST-003/004 | Earlier accepted source fixes: unit results were 77/77 and 9/9, with three targeted Qt scenarios passing. These are historical targeted results, not a fresh full run of main. |
 | Installation | Alpha.12 installation, launch from its shortcut, Line and Wire passed a manual check on 2 December. Earlier installer checks retain their recorded scope. Complete regression and forced failure recovery remain open. The EXE is unsigned. Addon Manager delivery remains a future step. |
 
 FIX-002 adds support for eligible objects in ordinary FreeCAD groups, including

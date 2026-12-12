@@ -1,5 +1,31 @@
 # Distribution
 
+## Source and artifact identities — 12 December 2026
+
+| Item | Identity and contents | Recorded verification |
+| --- | --- | --- |
+| Working source | Accepted functional baseline `940a323`; main also contains documentation updates. Includes native Draft Layer and FIX-002/003. | Targeted source checks, including 27 Wire Python tests and four distinct Qt cases across the first run and its one-case retest. |
+| Published installer | `v0.1.0-alpha.12`, release/tag commit `99a53bc`; 59 UniStation runtime source files. | Installation, shortcut launch, Line and Wire manual smoke passed on 2 December in the recorded scope. |
+| Local installer | `0.1.0-alpha.13`, built on 8 December from an accepted working-tree snapshot; 62 runtime source files. Includes Draft Layer and startup/rollback fixes, predates FIX-002/003. | Installer manual check passed on 8 December in the recorded scope; not a full regression. |
+
+The source package metadata still reads alpha.13; it does not identify every
+later working-tree revision. Use the Git commit for working sources and the
+build manifest plus checksums for an existing installer. Current main is not
+byte-identical to either installer payload. [Alpha.13 notes](release-v0.1.0-alpha.13.md)
+and [current checks](testing.md) distinguish those scopes.
+
+Current runtime has 62 source inputs. Compared with the alpha.13 build manifest,
+59 retain the same hashes; `change_attributes_gui.py`, `transform_gui.py` and
+`wire.py` under `unistation/` differ because of accepted FIX-002/003. This is an
+expected version difference, not a reason to change the old manifest.
+
+Installer SHA-256 identities:
+
+- Alpha.12: `134189f242ca70e5b86ce446edd22b829d9e7ba3d83e339bea3c7d33bee78fca`.
+- Local alpha.13: `b382a74e461c9f42510b87fcc8f42f153000a5d0f5cb22bacba5ebe000999d73`.
+
+## Published download
+
 Use the [alpha.12 Windows installer](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.12/UniStation-0.1.0-alpha.12-win64-setup.exe).
 [Release notes](release-v0.1.0-alpha.12.md) · [Installation](installation.md).
 
@@ -14,9 +40,10 @@ FreeCAD is external. Selected AxisFlow includes its unchanged theme_01 binary,
 LGPL text and full corresponding source ZIP. The Git repository has no AxisFlow
 binary. [Build instructions](../packaging/installer/BUILD.md).
 
-UniStation runtime source bytes match the installer manifest. Only AxisFlow is
-taken from the hash-pinned alpha.2 archive when rebuilding. Old versions and tags
-remain available unchanged. Addon Manager delivery is not yet provided.
+Each released runtime matches its own build manifest; compare it with its own
+source snapshot, not with a later main checkout. Only AxisFlow is taken from
+the hash-pinned alpha.2 archive when rebuilding. Old versions and tags remain
+available unchanged. Addon Manager delivery is not yet provided.
 
 Alpha.11 installer manual acceptance and the accepted Line/Wire feature checks
 retain their scopes. Manual alpha.12 installation, shortcut launch, and the

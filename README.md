@@ -19,6 +19,8 @@ cleanup and rollback with Undo disabled. [Candidate notes](docs/release-v0.1.0-a
 Alpha.13 installer manual testing passed on 8 December in the recorded scope;
 full regression is not claimed. Alpha.12 remains the published release.
 
+[Working source and installer identities](docs/distribution.md).
+
 [Русский](README.ru.md) · [Website](https://ustation.ru/en/)
 
 I am building UniStation for my own work with the help of AI tools and sharing

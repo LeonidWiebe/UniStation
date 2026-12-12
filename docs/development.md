@@ -5,6 +5,12 @@ Develop the workbench in a clone of
 The repository root contains `UniStation/`, `tests/`, `tools/`, `packaging/`
 and `docs/`. Do not copy release snapshots between development directories.
 
+In the maintainer's surrounding workspace the canonical checkout is
+`workspaces/audit-alpha12`; its `.git` is inside that directory, not in the
+workspace root. Root compatibility commands delegate to this checkout.
+Only the exact public inventory is sent to GitHub; local task/history records,
+profiles, website files and external archives are backed up separately.
+
 Choose one checkout for the source, tests, build tools and public documentation.
 Keep retired root trees and release clones in external archives. Local entry
 points may delegate to the chosen checkout; keep their implementation there,
@@ -112,3 +118,9 @@ Keep runtime downloads, SDKs, third-party trees, installers, archives, user
 profiles, drawings, raw test output and internal task records outside the public
 source inventory. Keep necessary `.qm` translations and `.ico` source assets.
 [Storage policy](static-data.md) · [Contribution rules](../CONTRIBUTING.md).
+
+When closing a task, move its completed evidence to external versioned storage,
+record the actual paths in current local documentation and preserve historical
+paths inside immutable logs/manifests. Retain active task packets and profiles.
+Published ZIP/EXE contents are build snapshots; update current guides in Git
+instead of changing those archived bytes. [Artifact identities](distribution.md).

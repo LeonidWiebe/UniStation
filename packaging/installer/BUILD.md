@@ -3,9 +3,11 @@
 Use Python 3.11+ and portable NSIS 3.12. Building does not run FreeCAD, setup,
 uninstall, tests or an AxisFlow compiler.
 
-1. Use the checkout intended for the new candidate. Set matching `version`
-   values in `package.xml` and `packaging/installer/config.json`. Alpha.13 uses
-   `0.1.0-alpha.13` in both files and Windows file version `0.1.0.13`.
+1. Use the checkout intended for the new candidate and choose a new, unused
+   version before rebuilding changed sources. Set matching `version` values
+   in `package.xml` and `packaging/installer/config.json`. The existing alpha.13
+   build used `0.1.0-alpha.13` and Windows file version `0.1.0.13`; it is not
+   replaced by building current post-alpha.13 sources under the same identity.
    Build from the clean repository checkout at the intended source commit.
    Record `git rev-parse HEAD` and confirm `git status --porcelain` is empty.
 2. Obtain NSIS 3.12, for example from https://distfiles.macports.org/nsis/nsis-3.12.zip

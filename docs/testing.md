@@ -1,4 +1,4 @@
-# Testing status — alpha.12
+# Testing status — accepted working sources
 
 Updated 12 December 2026. Static inspection, automated execution and manual
 acceptance are recorded separately.
@@ -30,8 +30,8 @@ installers do not contain this source change.
 
 ## Local alpha.13 candidate — 8 December 2026
 
-The accepted post-audit working sources are packaged in a new local Windows
-candidate. [Changes and limits](release-v0.1.0-alpha.13.md) ·
+The 8 December post-audit source snapshot was packaged in a local Windows
+candidate; subsequent FIX-002/003 source changes are separate. [Changes and limits](release-v0.1.0-alpha.13.md) ·
 [Draft Layer workflow](layers-draft.md). Prior source checks retain their scope.
 The alpha.13 installer passed manual testing on 8 December in the recorded
 scope; individual steps and the environment were not listed. Full regression
@@ -94,5 +94,7 @@ Further automated checks require explicit approval for a concrete set and
 declaration of whether FreeCAD/GUI will run. A completed earlier acceptance
 does not authorize a new run.
 
-The 12 December merge used static syntax and content checks only. The accepted
-FIX-002 results above retain their original scope; no new runtime run is claimed.
+The initial 12 December FIX-002 source merge used static syntax and content
+checks only; its earlier accepted runtime results retain their scope.
+The separate FIX-003 runs on that date are listed at the top of this page.
+Documentation/storage maintenance does not repeat either set of product tests.
