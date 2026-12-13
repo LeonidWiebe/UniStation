@@ -143,6 +143,7 @@ class _Session(ResettableCommand):
         self.observer = None
         self.panel = None
         self.panel_shown = False
+        self.dialog_scope = None
         self.timer = QtCore.QTimer()
         self.timer.setInterval(100)
         self.timer.timeout.connect(self._guard)
@@ -182,8 +183,10 @@ class _Session(ResettableCommand):
             self.callback = self.view.addEventCallback("SoEvent", self.callback_fn)
             self._install_filter()
             if self.task is None:
+                from unistation.task_dialogs import TaskDialogScope
                 self.panel = _Panel(self)
-                Gui.Control.showDialog(self.panel)
+                self.dialog_scope = TaskDialogScope(App, Gui, self.document)
+                self.dialog_scope.show(self.panel)
                 self.panel_shown = True
             self.timer.start()
             self._set_status(tr('Point to an object.'))
@@ -235,7 +238,8 @@ class _Session(ResettableCommand):
             _current = None
         if self.panel_shown:
             self.panel_shown = False
-            Gui.Control.closeDialog()
+            from unistation.gui import _close_task_dialog
+            _close_task_dialog(self.panel.form, self.dialog_scope)
         if self.task is not None:
             task, self.task = self.task, None
             task.locate_finished(self)

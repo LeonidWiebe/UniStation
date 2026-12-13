@@ -1,7 +1,16 @@
 # Testing status — accepted working sources
 
-Updated 12 December 2026. Static inspection, automated execution and manual
+Updated 13 December 2026. Static inspection, automated execution and manual
 acceptance are recorded separately.
+
+## Document Task Dialog guards
+
+All 13 tests in `tests/test_task_dialogs.py` passed with system Python 3.11.13.
+They use App/Gui/widget doubles and the actual teardown function bodies from
+geometry input, Locate and Change Attributes. Both API families, document
+switching/deletion/name reuse, foreign forms and idempotent cleanup are covered.
+FreeCAD, Qt and AxisFlow are not imported, and no GUI is started. These results
+do not establish native lifecycle or FreeCAD 26.3 runtime compatibility.
 
 ## FIX-003: two-vertex arc closure
 

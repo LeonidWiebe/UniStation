@@ -13,6 +13,7 @@ from unistation.circle import CircleSession
 from unistation.arc import ArcSession
 from unistation.transform import TransformSession
 from unistation.input_events import InputEvent, InputType
+from unistation.task_dialogs import TaskDialogScope
 
 _session = None
 _ICON_DIR = Path(__file__).resolve().parent / "icons"
@@ -132,6 +133,7 @@ class Backend:
         self.active_line_style = active_line_style
         self.active_line_weight = active_line_weight
         self.panel = None
+        self.dialog_scope = None
         self.closed = False
         self.graph = None
         self.node = None
@@ -145,6 +147,7 @@ class Backend:
         self._node_attached = False
         self._observing = False
         try:
+            self.dialog_scope = TaskDialogScope(App, Gui, self.doc)
             preview_rgb = (1.0, 0.65, 0.1)
             preview_pattern = None
             preview_width = None
@@ -458,8 +461,7 @@ class Backend:
             _session = None
         panel = getattr(self, "panel", None)
         form = getattr(panel, "form", None) if panel is not None else None
-        if _dialog_shows_form(form):
-            self._cleanup_step(Gui.Control.closeDialog)
+        _close_task_dialog(form, self.dialog_scope)
 
 
 def key_hint(axisflow, action):
@@ -555,7 +557,7 @@ def _content_widgets(content):
     return (content,)
 
 
-def _dialog_shows_form(form):
+def _dialog_shows_form(form, dialog_scope=None):
     """True when the active task shows this command's form widget.
 
     activeDialog() is only a bool. activeTaskDialog() is a different Python
@@ -565,9 +567,13 @@ def _dialog_shows_form(form):
     if form is None:
         return False
     try:
-        if not Gui.Control.activeDialog():
-            return False
-        dialog = Gui.Control.activeTaskDialog()
+        if dialog_scope is not None:
+            dialog = dialog_scope.active_task()
+        else:
+            # Retain active-document introspection for existing diagnostic macros.
+            if not Gui.Control.activeDialog():
+                return False
+            dialog = Gui.Control.activeTaskDialog()
         content = None if dialog is None else dialog.getDialogContent()
     except Exception as exc:
         _report_cleanup_error(exc)
@@ -592,6 +598,16 @@ def _dialog_shows_form(form):
                 return True
         except (RuntimeError, TypeError):
             continue
+    return False
+
+
+def _close_task_dialog(form, dialog_scope):
+    """Close only our form in its original scope, never an active-doc fallback."""
+    try:
+        if dialog_scope is not None and _dialog_shows_form(form, dialog_scope):
+            return dialog_scope.close()
+    except Exception as exc:
+        _report_cleanup_error(exc)
     return False
 
 
@@ -663,7 +679,7 @@ def start(kind="line"):
         session = session_type(backend, AxisFlow, origin=App.Vector(wp.position), **options)
         _session = session
         backend.panel = Panel(AxisFlow, session)
-        Gui.Control.showDialog(backend.panel)
+        backend.dialog_scope.show(backend.panel)
         backend.timer.start()
         session.start()
     except Exception:

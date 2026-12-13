@@ -18,6 +18,7 @@ from unistation.locate import LocateError, begin
 from unistation.palette import PaletteError, color_drift, same_document
 from unistation.palette_gui import _require_idle
 from unistation.transform_gui import selected_objects, whole_object_error
+from unistation.task_dialogs import TaskDialogScope
 
 
 COMMAND = "UniStation_ChangeAttributes"
@@ -90,6 +91,7 @@ class ChangeAttributesTask(ResettableCommand):
         self.view = gui_document.activeView() if gui_document is not None else None
         self.locator = None
         self.closed = False
+        self.dialog_scope = None
         records, active = attributes.level_choices(document)
         color, self.colors = attributes.color_snapshot(document)
         weight, self.widths = attributes.weight_snapshot(document)
@@ -145,7 +147,8 @@ class ChangeAttributesTask(ResettableCommand):
 
     def show(self):
         global _current
-        Gui.Control.showDialog(self)
+        self.dialog_scope = TaskDialogScope(App, Gui, self.document)
+        self.dialog_scope.show(self)
         _current = self
         App.addDocumentObserver(self)
         self.form.destroyed.connect(self.form_destroyed)
@@ -203,7 +206,8 @@ class ChangeAttributesTask(ResettableCommand):
 
     def cancel(self):
         if self.stop():
-            Gui.Control.closeDialog()
+            from unistation.gui import _close_task_dialog
+            _close_task_dialog(self.form, self.dialog_scope)
 
     def reject(self):
         self.stop()

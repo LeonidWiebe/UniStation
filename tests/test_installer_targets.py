@@ -308,7 +308,7 @@ class RealInputTests(unittest.TestCase):
                 type(self).prepared[target] = output
                 m = json.loads((output/'PREPARE-MANIFEST.json').read_text(encoding='utf-8'))
                 self.assertEqual(m['runtime_source_hashes'], expected_sources)
-                self.assertEqual(m['runtime_source_count'], 62)
+                self.assertEqual(m['runtime_source_count'], len(expected_sources))
                 self.assertEqual(m['axisflow_file_count'], 34 if target == IDS[0] else 33)
                 self.assertEqual(m['target_id'], target)
                 for flag in ['preview_is_release','tests_executed','gui_executed','installer_executed',

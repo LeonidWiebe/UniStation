@@ -12,6 +12,16 @@ InitGui.py: commands, menus, five toolbars, activation/teardown
     Draft / Part geometry -> document transactions for confirmed geometry
 ```
 
+## Task Dialog ownership
+
+`task_dialogs.py` binds command tasks to their original document. The qualified
+API families are FreeCAD 1.1 (global dialog) and 26.3 (explicit GUI document);
+unknown families are refused rather than guessed. Geometry input, Locate and
+Change Attributes close a task only when it still contains their own form.
+A deleted/replaced document or a failed document call never falls back to
+closing the currently active document's task. Runtime verification in 26.3
+remains separate from the unit checks with doubles.
+
 ## Input and geometry
 
 AxisFlow returns world points. Sessions retain copied accepted points and
