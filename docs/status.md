@@ -1,9 +1,9 @@
-# Current status — 12 December 2026
+# Current status — 13 December 2026
 
-The accepted functional source baseline is `940a323` (FIX-003). Main may also
-contain later documentation changes. The working checkout is the source of
-truth; versioned installers remain immutable earlier snapshots.
-[Source/installer matrix](distribution.md#source-and-artifact-identities--12-december-2026).
+The FIX-003 baseline is 940a323. Main at d5f5c5d includes the document
+task dialog changes. The G3a test driver at 588785e uses the same workbench
+sources. The published alpha.12 and local alpha.13 installers predate both fixes.
+[Source/installer matrix](distribution.md#source-and-artifact-identities--13-december-2026).
 
 Alpha.12 is the published prerelease, with Line continuation and exact circular
 Wire segments, toolbar-width restoration, FreeCAD/Windows icons and updated
@@ -18,7 +18,14 @@ Global Freeze, Lock in supported UniStation operations, Plot, Change Attributes,
 256-color Edit Palette with JSON Load/Save, and direct planar XY PDF output.
 Five toolbars, English/Russian UI, shared Draft/AxisFlow snaps and live attributes.
 
-Recent targeted checks used FreeCAD 1.1.4. Earlier product functionality was
+Windows x64 checks G0–G2 covered FreeCAD 1.1.4 and 26.3.0 revision 20261203
+with their respective AxisFlow builds. In G3a, seven distinct checks were
+accepted on 1.1.4. FreeCAD subsequently crashed after an incoming link was
+added during Move. The cause remains open. Copy in that scenario and all
+G3a checks on 26.3 remain unverified. See [test results](testing.md).
+The historical Circle incident is tracked separately.
+
+Earlier product functionality was
 tested in 1.1.1; alpha.12 has not received a complete 1.1.1 regression. Feature
 acceptance, static package inspection and installer execution are separate.
 [Testing](testing.md).

@@ -1,10 +1,13 @@
 # Distribution
 
-## Source and artifact identities — 12 December 2026
+<a id="source-and-artifact-identities--12-december-2026"></a>
+
+## Source and artifact identities — 13 December 2026
 
 | Item | Identity and contents | Recorded verification |
 | --- | --- | --- |
-| Working source | Accepted functional baseline `940a323`; main also contains documentation updates. Includes native Draft Layer and FIX-002/003. | Targeted source checks, including 27 Wire Python tests and four distinct Qt cases across the first run and its one-case retest. |
+| Functional baseline | `940a323` includes native Draft Layer and FIX-002/003. | Targeted source checks, including 27 Wire Python tests and four distinct Qt cases across the first run and its one-case retest. |
+| Windows integration | Main `d5f5c5d` and G3a driver commit `588785e` share 63 workbench source files. | G3a stopped during Move on 1.1.4. G3a on 26.3.0 revision 20261203 has yet to run. [Testing](testing.md). |
 | Published installer | `v0.1.0-alpha.12`, release/tag commit `99a53bc`; 59 UniStation runtime source files. | Installation, shortcut launch, Line and Wire manual smoke passed on 2 December in the recorded scope. |
 | Local installer | `0.1.0-alpha.13`, built on 8 December from an accepted working-tree snapshot; 62 runtime source files. Includes Draft Layer and startup/rollback fixes, predates FIX-002/003. | Installer manual check passed on 8 December in the recorded scope; not a full regression. |
 
@@ -14,10 +17,12 @@ build manifest plus checksums for an existing installer. Current main is not
 byte-identical to either installer payload. [Alpha.13 notes](release-v0.1.0-alpha.13.md)
 and [current checks](testing.md) distinguish those scopes.
 
-Current runtime has 62 source inputs. Compared with the alpha.13 build manifest,
-59 retain the same hashes; `change_attributes_gui.py`, `transform_gui.py` and
-`wire.py` under `unistation/` differ because of accepted FIX-002/003. This is an
-expected version difference, not a reason to change the old manifest.
+The G3a preparation manifest records the SHA-256 of each workbench input.
+The SHA-256 of its `runtime_source_hashes` map is
+`273baee0225ba05d0448969c14420fe8d3cf21bc46fa0c5368ac79345eaae6cb`
+using Python `json.dumps(mapping, sort_keys=True, separators=(',', ':')).encode()`.
+This covers the common sources only. Each target has its own generated
+metadata and AxisFlow binary.
 
 Installer SHA-256 identities:
 

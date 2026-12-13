@@ -117,3 +117,25 @@ execution.
 
 Use a fresh output directory when the staged inventory changes. Published
 EXE, ZIP, and manifest bytes remain as they are.
+
+## Windows coexistence contract for step 5
+
+The target specification reserves HKCU\Software\UniStation\Setup for 1.1
+and HKCU\Software\UniStation\Targets\FC26.3\Setup for 26.3. The alpha.12
+uninstaller deletes the entire legacy Setup subtree. Keep both setup and
+uninstall keys disjoint across targets. Reject equality and ancestor paths
+in either direction by comparing complete components case-insensitively.
+
+Generate the owner, labels and shortcut paths from the selected target.
+Keep the 26.3 Start menu folder separate from the legacy UniStation folder,
+including Uninstall.lnk and UniStation.url. Before writing, verify the actual
+FreeCAD build, ABI and profile even for a manually selected executable.
+Resolve custom Mod, state and backup directories, including aliases, and
+reject overlap with the other installation.
+
+Both installers remain disabled. Verify coexistence in an isolated VM,
+including installation of 26.3 alongside alpha.12 followed by removal with
+the original alpha.12 uninstaller. Check the surviving keys, shortcuts,
+module hashes, settings and backups, then launch and update 26.3. Cover
+alpha.13 separately, both installation and removal orders for the new pair,
+and recovery after an interrupted update.

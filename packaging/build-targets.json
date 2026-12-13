@@ -86,7 +86,7 @@
       "installer": {
         "enabled": false,
         "reason": "Target preparation only; steps 3-6 pending",
-        "registry_key": "Software\\UniStation\\Setup\\FC26.3",
+        "registry_key": "Software\\UniStation\\Targets\\FC26.3\\Setup",
         "uninstall_key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\UniStation-FC26.3",
         "owner": "UniStation.WindowsInstaller.FC26.3",
         "shortcut_label": "UniStation - FreeCAD 26.3"
