@@ -67,7 +67,9 @@ relationship refusals emitted RuntimeError tracebacks that the broad log filter
 rejected. All nine were reviewed against the expected stack, source hashes and
 negative-selection cases; those case results were accepted separately.
 Seven distinct checks have passed in 1.1.4, with environment checked twice.
-The live process and all three FreeCAD 26.3 processes have not run.
+The subsequent isolated live process in 1.1.4 crashed with exit 0xC0000374
+after adding an incoming dependency during Move. No RESULT was written;
+Copy and final cleanup were not reached. All three 26.3 processes remain unrun.
 
 The seven FIX-002 scenario bodies cover membership, Move, Copy, locked-layer
 rules, editing, relationship refusals and a new incoming dependency during input.
@@ -78,12 +80,15 @@ identity gate, closes only owned documents and uses no sys.exit in this mode.
 The edit scenario injects Locate candidates into the real controller; native
 mouse hit testing and manual interaction remain outside this check.
 
-Only the four unexecuted processes are prepared for continuation, after renewed
-GUI/input-readiness agreement. Product files, scenario bodies, gate and AxisFlow
-are unchanged. The local log reviewer recognizes exactly nine expected refusal
-blocks only with a passed refusal case, matching paths, frames, source SHA and
-line text. Unexpected errors or warnings stop the sequence. Already accepted
-groups will not be repeated. Full G3a, G3b/G4 and full regression remain pending.
+G3a is blocked pending diagnosis of that native crash; its cause and failing
+module are not established. The prior accepted groups are retained without
+repeat. One isolated live diagnostic in 1.1.4 is prepared with selected Python
+boundary tracing and faulthandler, subject to a new GUI/input-readiness agreement.
+It uses an unchanged canonical macro, scenarios, native gate and product payload.
+AxisFlow is unchanged. Tracing affects timing and does not guarantee a native
+dump; a diagnostic pass alone does not establish that the crash is resolved.
+No automatic 26.3 continuation is planned. Full G3a, G3b/G4 and full regression
+remain pending.
 
 ## Document Task Dialog guards
 
