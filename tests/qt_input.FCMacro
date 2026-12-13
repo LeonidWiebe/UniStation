@@ -2128,8 +2128,19 @@ def run():
             gl.setFocus(QtCore.Qt.OtherFocusReason)
             wait()
             focus = QtWidgets.QApplication.focusWidget()
-            assert focus is gl or (focus is not None and gl.isAncestorOf(focus)), \
-                'Wire preview requires focus in its own viewport'
+            proxy = gl.focusProxy()
+            from shiboken6 import getCppPointer
+            pointer = lambda widget: int(getCppPointer(widget)[0]) if widget is not None else None
+            focus_state = {'focus_class': None if focus is None else focus.metaObject().className(),
+                           'viewport_pointer': pointer(gl), 'focus_pointer': pointer(focus),
+                           'proxy_class': None if proxy is None else proxy.metaObject().className(),
+                           'proxy_pointer': pointer(proxy)}
+            trace.add_event('wire_viewport_focus', tuple(point), False, focus_state)
+            # QAbstractScrollArea.setViewport assigns the viewer as focusProxy;
+            # exact native proxy identity is valid focus for this viewport.
+            assert focus is not None and (pointer(focus) == pointer(gl)
+                or (proxy is not None and pointer(focus) == pointer(proxy))
+                or gl.isAncestorOf(focus)), focus_state
             mouse_at(point)
             current = gui._session
             assert current is not None and current._cursor is not None, \

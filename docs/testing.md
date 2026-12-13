@@ -42,9 +42,17 @@ The named Wire case now targets the radio style's click area, asserts checked
 state and session mode, establishes viewport focus and records these states.
 This test-only repair has not been run. The gate permits a pinned subset of
 the original 20 G2 names for a targeted retry; it cannot select other cases.
-The next proposed run is this failed case plus the four blocked cases in 1.1.4,
-then, only on success, the full original 20 in 26.3. The 15 successful 1.1.4
-case bodies and common input helpers are unchanged and will not be repeated.
+The targeted retry on source `52df7bd` stopped in its first case: the radio
+click worked, but the test wrongly rejected focus on `Gui::View3DInventorViewer`
+instead of the OpenGL child. No preview move had been sent at that assertion.
+The other four cases were blocked; 26.3 was not started. The process exited
+with code 0 and clean cleanup. The earlier 15 successes were not repeated.
+
+The local focus check now accepts the exact native identity of the viewport's
+`focusProxy()` and records both pointers. This further test repair has not run.
+The proposed continuation remains the failed case plus four blocked cases in
+1.1.4, then, only on success, the full original 20 in 26.3. The 15 successful
+1.1.4 case bodies and common input helpers are unchanged and will not be repeated.
 
 The 20-case subset covers the six default commands, Wire arcs and closure,
 tilted/live compass planes, Move/Copy, Undo/Redo, save/reopen and deliberate
