@@ -115,6 +115,7 @@
     "tests/current_scope.json",
     "tests/fix_002_groups.FCMacro",
     "tests/freecad_smoke.FCMacro",
+    "tests/groups_runtime_gate.py",
     "tests/gui_diagnostics.py",
     "tests/interactive_acceptance.FCMacro",
     "tests/keyin_probe.FCMacro",

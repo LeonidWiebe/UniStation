@@ -60,6 +60,20 @@ all 63 product runtime files were unchanged. Deferred key-in remained excluded.
 No unit, G3/G4, Linux, installer or manual acceptance run was performed.
 These are targeted native results, not full regression or complete 26.3 support.
 
+G3a is under preparation for the same two runtimes. It retains the seven
+FIX-002 scenario bodies: membership, Move, Copy, locked-layer rules, editing,
+relationship refusals and a new incoming dependency during input. Native RGB,
+ordinary/nested folders and Draft Layer membership are checked by assertions.
+Because an older aggregate run crashed, the proposed setup uses three isolated
+process groups per runtime: four scenarios, two scenarios, and the live case,
+each with its own environment check. That is eight distinct checks and ten
+check instances per runtime, not a new successful aggregate run.
+The gated macro uses an installed Mod and a dedicated groups runtime gate;
+it closes only owned documents and uses no `sys.exit` in this mode. The edit
+scenario injects Locate candidates into the real controller; native mouse hit
+testing and manual interaction remain outside this check. No G3a GUI or unit
+run has occurred; explicit GUI/input-readiness agreement is required.
+
 ## Document Task Dialog guards
 
 The first 13 tests in `tests/test_task_dialogs.py` passed with system Python

@@ -27,7 +27,14 @@ run_dir = Path(os.environ["USTN_FIX_002_RUN"]).resolve()
 module_dir = Path(os.environ["USTN_FIX_002_MODULE"]).resolve()
 profile = run_dir / "profile"
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(module_dir))
+gated_root = os.environ.get("USTN_G3A_ROOT")
+gate = None
+if gated_root:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from groups_runtime_gate import GroupsRuntimeGate
+    gate = GroupsRuntimeGate(gated_root, __file__)
+else:
+    sys.path.insert(0, str(module_dir))
 
 DELTA = App.Vector(5, 0, 0)
 OWN = ((0, 180, 0), "Dotted", 3.0)
@@ -49,16 +56,40 @@ def progress(entry):
         stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def record_case(name, status, error=None):
+def record_case(name, status, error=None, case_id=None, cleanup_errors=None):
     entry = {"name": name, "status": status}
     if error is not None:
         entry["error"] = error
+    if case_id is not None:
+        entry["id"] = case_id
+    if cleanup_errors:
+        entry["cleanup_errors"] = cleanup_errors
     report["cases"].append(entry)
     progress(entry)
 
 
 def close_all():
     global doc
+    if gate:
+        errors = []
+        if not gate.observing:
+            return
+        def cancel_commands():
+            from unistation import gui
+            gui.cancel()
+        def end_input():
+            import AxisFlow
+            if AxisFlow.isActive():
+                AxisFlow.endSession()
+        for action in (cancel_commands, end_input, gate.close_documents):
+            try:
+                action()
+            except Exception:
+                errors.append(traceback.format_exc())
+        doc = None
+        if errors:
+            raise RuntimeError("\n".join(errors))
+        return
     try:
         from unistation import gui
         gui.cancel()
@@ -93,7 +124,7 @@ def require_view(document):
         if gui_document is None and not reason.startswith("GUI document is missing"):
             reason = "GUI document is missing"
         active = Gui.activeDocument()
-        if gui_document is not None and active is not gui_document:
+        if gui_document is not None and getattr(active, "Document", None) is not document:
             active_document = getattr(active, "Document", None)
             reason = "GUI document is not active; active document is " + repr(
                 None if active_document is None else active_document.Name)
@@ -127,7 +158,10 @@ def fresh(name):
     doc = App.newDocument(name)
     doc.UndoMode = 1
     Gui.updateGui()
-    require_view(doc)
+    view = require_view(doc)
+    if gate:
+        view.setNavigationType("Gui::CADNavigationStyle")
+        assert str(view.getNavigationType()).endswith("CADNavigationStyle")
     return doc
 
 
@@ -334,13 +368,19 @@ def prepare_environment():
     global transform_gui, SavedAppearance, read_saved_appearance, write_saved_appearance
     global AttributePatch, whole_object_error
     assert App.GuiUp and Gui.getMainWindow().isVisible()
-    assert tuple(App.Version()[:3]) == ("1", "1", "4"), App.Version()
-    assert Path(App.getUserAppDataDir()).resolve().is_relative_to(profile)
+    if gate:
+        assert list(App.Version()[:3]) == gate.spec["freecad_version"]
+        assert Path(App.getUserAppDataDir()).resolve() == profile / "data"
+    else:
+        assert tuple(App.Version()[:3]) == ("1", "1", "4"), App.Version()
+        assert Path(App.getUserAppDataDir()).resolve().is_relative_to(profile)
     for key, filename in (("UserParameter", "user.cfg"), ("SystemParameter", "system.cfg")):
-        assert Path(App.ConfigGet(key)).resolve() == profile / filename, key
+        cfg_root = profile / "home" if gate else profile
+        assert Path(App.ConfigGet(key)).resolve() == cfg_root / filename, key
 
     Gui.activateWorkbench("DraftWorkbench")
-    assert Gui.activateWorkbench("UniStationWorkbench")
+    Gui.activateWorkbench("UniStationWorkbench")
+    assert Gui.activeWorkbench().name() == "UniStationWorkbench"
     Gui.updateGui()
     import AxisFlow as axisflow
     import Draft
@@ -355,7 +395,8 @@ def prepare_environment():
 
     AF = axisflow
     axisflow_path = Path(AF.__file__).resolve()
-    assert axisflow_path.is_relative_to(profile / "Mod" / "AxisFlow"), axisflow_path
+    data = profile / "data" if gate else profile
+    assert axisflow_path.is_relative_to(data / "Mod" / "AxisFlow"), axisflow_path
     report["axisflow_binary"] = str(axisflow_path)
     report["transform_gui"] = str(Path(transform_gui.__file__).resolve())
     assert Path(transform_gui.__file__).resolve().is_relative_to(module_dir)
@@ -798,45 +839,159 @@ def cleanup_reason():
     return None
 
 
-blocked = None
-with (run_dir / "PROGRESS.jsonl").open("x", encoding="utf-8"):
-    pass
-try:
-    selected = selected_scenarios()
-    report["requested_cases"] = [name for name, _ in selected]
-    for name, function in selected:
-        if blocked is not None:
-            record_case(name, "not_run", blocked)
-            continue
-        progress({"name": name, "status": "started"})
-        try:
-            function()
-        except Exception:
-            failed = True
-            record_case(name, "failed", traceback.format_exc())
-            traceback.print_exc()
-        else:
-            failed = False
-            record_case(name, "passed")
-        reason = cleanup_reason()
-        if failed and name == ENVIRONMENT:
-            blocked = "the environment check did not pass"
-        if reason:
-            blocked = f"the graphical environment is no longer usable after {name}: {reason}"
-            progress({"name": name, "status": "cleanup_failed", "error": reason})
-    report["status"] = "passed" if (
-        blocked is None
-        and len(report["cases"]) == len(selected)
-        and all(item["status"] == "passed" for item in report["cases"])
-    ) else "failed"
-finally:
-    try:
-        cleanup_reason()
-    except Exception:
-        traceback.print_exc()
-    with (run_dir / "RESULT.json").open("x", encoding="utf-8") as result:
-        json.dump(report, result, indent=2, ensure_ascii=False)
-        result.write("\n")
 
-print("UniStation FIX-002 groups: " + report["status"], flush=True)
-sys.exit(0 if report["status"] == "passed" else 1)
+def legacy_run():
+    blocked = None
+    with (run_dir / "PROGRESS.jsonl").open("x", encoding="utf-8"):
+        pass
+    try:
+        selected = selected_scenarios()
+        report["requested_cases"] = [name for name, _ in selected]
+        for name, function in selected:
+            if blocked is not None:
+                record_case(name, "not_run", blocked)
+                continue
+            progress({"name": name, "status": "started"})
+            try:
+                function()
+            except Exception:
+                failed = True
+                record_case(name, "failed", traceback.format_exc())
+                traceback.print_exc()
+            else:
+                failed = False
+                record_case(name, "passed")
+            reason = cleanup_reason()
+            if failed and name == ENVIRONMENT:
+                blocked = "the environment check did not pass"
+            if reason:
+                blocked = f"the graphical environment is no longer usable after {name}: {reason}"
+                progress({"name": name, "status": "cleanup_failed", "error": reason})
+        report["status"] = "passed" if (
+            blocked is None
+            and len(report["cases"]) == len(selected)
+            and all(item["status"] == "passed" for item in report["cases"])
+        ) else "failed"
+    finally:
+        try:
+            cleanup_reason()
+        except Exception:
+            traceback.print_exc()
+        with (run_dir / "RESULT.json").open("x", encoding="utf-8") as result:
+            json.dump(report, result, indent=2, ensure_ascii=False)
+            result.write("\n")
+
+    print("UniStation FIX-002 groups: " + report["status"], flush=True)
+    sys.exit(0 if report["status"] == "passed" else 1)
+
+
+def failure_snapshot():
+    """Observations only, before cleanup; never let diagnostics replace failure."""
+    result = {"documents": {}, "errors": []}
+    for name, document in App.listDocuments().items():
+        try:
+            result["documents"][name] = [{"name": obj.Name, "type": obj.TypeId}
+                                          for obj in document.Objects]
+        except Exception as exc:
+            result["errors"].append(name + ": " + str(exc))
+    try:
+        result["active_document"] = None if App.ActiveDocument is None else App.ActiveDocument.Name
+        result["axisflow_active"] = None if AF is None else AF.isActive()
+        for key, widget in (("focus", QtWidgets.QApplication.focusWidget()),
+                            ("active_window", QtWidgets.QApplication.activeWindow()),
+                            ("modal", QtWidgets.QApplication.activeModalWidget())):
+            if widget is None:
+                result[key] = None
+            else:
+                widget_refs.append(widget)
+                result[key] = {"class": widget.metaObject().className(),
+                               "object_name": widget.objectName(), "title": widget.windowTitle()}
+    except Exception as exc:
+        result["errors"].append(str(exc))
+    return result
+
+
+def gated_run():
+    report.update(batch="G3a", pid=os.getpid(), status="running", cases=[],
+                  source_commit=gate.spec["source_commit"], target_id=gate.spec["target_id"],
+                  group=gate.spec["group"], requested_case_ids=gate.spec["case_ids"],
+                  input_method="QtTest AxisFlow fields/hotkeys and programmatic task controls",
+                  os_input_verified=False,
+                  locate_hit_testing="scenario_edit injects candidate into native Locate; not a mouse-pick test")
+    selected = []
+    blocked = None
+    try:
+        report["identity"] = gate.verify(App, Gui, QtCore.qVersion())
+        with (run_dir / "PROGRESS.jsonl").open("x", encoding="utf-8"):
+            pass
+        selected = selected_scenarios()
+        ids = ["environment" if function is prepare_environment else function.__name__
+               for _name, function in selected]
+        assert ids == gate.spec["case_ids"], "G3a filter/order differs from pinned selection"
+        report["requested_cases"] = [name for name, _function in selected]
+        for (name, function), case_id in zip(selected, ids):
+            if blocked:
+                record_case(name, "blocked", blocked, case_id=case_id)
+                continue
+            progress({"id": case_id, "name": name, "status": "started"})
+            entry = {"id": case_id, "name": name, "status": "passed"}
+            try:
+                function()
+            except Exception:
+                entry.update(status="failed", error=traceback.format_exc())
+                try:
+                    entry["snapshot_before_cleanup"] = failure_snapshot()
+                    # Preserve the primary traceback/state before lifecycle cleanup.
+                    with (run_dir / (case_id + "-failure.json")).open("x", encoding="utf-8") as stream:
+                        json.dump(entry, stream, ensure_ascii=False, indent=2)
+                except Exception:
+                    entry["diagnostics_error"] = traceback.format_exc()
+            reason = cleanup_reason()
+            QTest.qWait(100)
+            if AF is not None and (AF.isActive() or gui.active_input() is not None):
+                reason = (reason + "; " if reason else "") + "input remains after cleanup"
+            if App.listDocuments():
+                reason = (reason + "; " if reason else "") + "documents remain after cleanup"
+            if reason:
+                entry.update(status="failed", cleanup_errors=[reason])
+            report["cases"].append(entry)
+            progress(entry)
+            if entry["status"] != "passed":
+                blocked = "previous case failed: " + case_id
+        report["status"] = "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed"
+    except Exception:
+        report.update(status="failed", error=traceback.format_exc())
+        report["snapshot_before_final_cleanup"] = failure_snapshot()
+        with (run_dir / "execution-failure.json").open("x", encoding="utf-8") as stream:
+            json.dump(report, stream, ensure_ascii=False, indent=2)
+    finally:
+        errors = []
+        if gate.observing:
+            for step in (close_all, gate.check_payload, gate.detach):
+                try:
+                    step()
+                except Exception:
+                    errors.append(traceback.format_exc())
+            QTest.qWait(100)
+        report["final_cleanup_errors"] = errors
+        report["documents_after_cleanup"] = list(App.listDocuments())
+        report["input_active_after_cleanup"] = bool(AF is not None and
+                                                    (AF.isActive() or gui.active_input() is not None))
+        report["executed"] = sum(c["status"] in ("passed", "failed") for c in report["cases"])
+        report["passed"] = sum(c["status"] == "passed" for c in report["cases"])
+        report["blocked"] = [name for name in gate.spec["case_ids"] if name not in
+                             [c["id"] for c in report["cases"] if c["status"] != "blocked"]]
+        if (errors or report["documents_after_cleanup"] or report["input_active_after_cleanup"]
+                or report["blocked"] or report["passed"] != len(gate.spec["case_ids"])):
+            report["status"] = "failed"
+        with (run_dir / "RESULT.json").open("x", encoding="utf-8") as result:
+            json.dump(report, result, ensure_ascii=False, indent=2)
+            result.write("\n")
+        if gate.owned_process:
+            QtCore.QTimer.singleShot(0, Gui.getMainWindow().close)
+
+
+if gate:
+    QtCore.QTimer.singleShot(1500, gated_run)
+else:
+    legacy_run()
