@@ -57,22 +57,33 @@ focus assertion in the test. The final targeted attempt accepts the viewport's
 exact native `focusProxy()` and passed. Only `wire_center_arc` changed; earlier
 successful case bodies and common input helpers were preserved. AxisFlow and
 all 63 product runtime files were unchanged. Deferred key-in remained excluded.
-No unit, G3/G4, Linux, installer or manual acceptance run was performed.
+No unit, Linux, installer or manual acceptance run was performed in G2.
 These are targeted native results, not full regression or complete 26.3 support.
 
-G3a is under preparation for the same two runtimes. It retains the seven
-FIX-002 scenario bodies: membership, Move, Copy, locked-layer rules, editing,
-relationship refusals and a new incoming dependency during input. Native RGB,
-ordinary/nested folders and Draft Layer membership are checked by assertions.
-Because an older aggregate run crashed, the proposed setup uses three isolated
-process groups per runtime: four scenarios, two scenarios, and the live case,
-each with its own environment check. That is eight distinct checks and ten
-check instances per runtime, not a new successful aggregate run.
-The gated macro uses an installed Mod and a dedicated groups runtime gate;
-it closes only owned documents and uses no `sys.exit` in this mode. The edit
-scenario injects Locate candidates into the real controller; native mouse hit
-testing and manual interaction remain outside this check. No G3a GUI or unit
-run has occurred; explicit GUI/input-readiness agreement is required.
+G3a has run partially at source 588785e in FreeCAD 1.1.4: the groups process
+passed 5/5 and the edits process returned 3/3 passed, both with exit 0 and clean
+identity/cleanup. Its raw launcher failure is retained: nine intentional
+relationship refusals emitted RuntimeError tracebacks that the broad log filter
+rejected. All nine were reviewed against the expected stack, source hashes and
+negative-selection cases; those case results were accepted separately.
+Seven distinct checks have passed in 1.1.4, with environment checked twice.
+The live process and all three FreeCAD 26.3 processes have not run.
+
+The seven FIX-002 scenario bodies cover membership, Move, Copy, locked-layer
+rules, editing, relationship refusals and a new incoming dependency during input.
+Three isolated process groups per runtime avoid repeating the older aggregate
+setup: four scenarios, two scenarios, and the live case, each with its own
+environment check. The gated macro uses an installed Mod and dedicated native
+identity gate, closes only owned documents and uses no sys.exit in this mode.
+The edit scenario injects Locate candidates into the real controller; native
+mouse hit testing and manual interaction remain outside this check.
+
+Only the four unexecuted processes are prepared for continuation, after renewed
+GUI/input-readiness agreement. Product files, scenario bodies, gate and AxisFlow
+are unchanged. The local log reviewer recognizes exactly nine expected refusal
+blocks only with a passed refusal case, matching paths, frames, source SHA and
+line text. Unexpected errors or warnings stop the sequence. Already accepted
+groups will not be repeated. Full G3a, G3b/G4 and full regression remain pending.
 
 ## Document Task Dialog guards
 
