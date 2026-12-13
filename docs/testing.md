@@ -30,41 +30,35 @@ regression. Internal native callback/observer lists were not enumerated.
 G2 and later batches have not run. The probe remains separate from the
 `axisflow-core` filter; a repeat requires new GUI agreement and a new run id.
 
-G2 was run on source commit `2d33971` in FreeCAD 1.1.4: 15 cases passed,
-`wire_center_arc` failed and four following cases were blocked. FreeCAD 26.3
-was not started. The process exited with code 0, but the suite failed; cleanup
-reported no errors, documents or active input. The failure occurred while
-unpacking absent Wire preview guides. The recorded diagnostics did not capture
-the Arc radio state, so a missed mode click and an undelivered viewport move
-cannot yet be distinguished. The original failed result remains unchanged.
+G2 case results were accepted on tested source `f839945`, with a documented
+log-review qualification for 26.3. In FreeCAD 1.1.4 the agreed targeted five
+cases passed (5/5); the prior 15 successes on `2d33971` were not repeated.
+Together these cover 20 distinct case IDs across runs, not a new complete
+single-run 20/20. The original failed attempts remain recorded.
 
-The named Wire case now targets the radio style's click area, asserts checked
-state and session mode, establishes viewport focus and records these states.
-Its radio click was exercised by the targeted retry below. The gate permits a pinned subset of
-the original 20 G2 names for a targeted retry; it cannot select other cases.
-The targeted retry on source `52df7bd` stopped in its first case: the radio
-click worked, but the test wrongly rejected focus on `Gui::View3DInventorViewer`
-instead of the OpenGL child. No preview move had been sent at that assertion.
-The other four cases were blocked; 26.3 was not started. The process exited
-with code 0 and clean cleanup. The earlier 15 successes were not repeated.
+FreeCAD 26.3 executed all 20 requested cases successfully (20/20). Both
+processes exited with code 0, with no blocked cases, cleanup errors, remaining
+documents or active input. All 101/100 installed payload hashes were unchanged.
+The selected checks cover the six default commands, Wire arcs/closure, current
+compass planes for Circle/Arc with accepted world points retained, Move/Copy,
+Undo/Redo, save/reopen and deliberate rollback failures.
 
-The local focus check now accepts the exact native identity of the viewport's
-`focusProxy()` and records both pointers. This further test repair has not run.
-The proposed continuation remains the failed case plus four blocked cases in
-1.1.4, then, only on success, the full original 20 in 26.3. The 15 successful
-1.1.4 case bodies and common input helpers are unchanged and will not be repeated.
+The 26.3 launcher retained status `failed`: its broad `Err:` log filter matched
+three test-side `DeprecationWarning` messages for `Part.Conic.Center`, advising
+`Location` before removal in 27.2. Review found exactly these three messages,
+no other errors or tracebacks; all assertions and cleanup had passed. Technical
+acceptance of the actual case results is recorded separately, without rewriting
+the raw launcher failure or rerunning the successful cases. The deprecated
+test reads and warning classification remain harness cleanup work.
 
-The 20-case subset covers the six default commands, Wire arcs and closure,
-tilted/live compass planes, Move/Copy, Undo/Redo, save/reopen and deliberate
-rollback failures. The gated mode of `tests/qt_input.FCMacro` uses
-the installed isolated Mod, with `tests/runtime_gate.py` checking process,
-profile, payload and native DLL identity. It stops on the first failed case
-and preserves primary errors and cleanup failures. Geometry assertions count
-Part features separately from document metadata; rollback checks retain the
-pre-existing object inventory. Circle/Arc plane cases also change the live
-compass after point acceptance. Deferred key-in cases remain excluded.
-Fresh profiles and new explicit GUI/input-readiness agreement are required.
-No unit tests were run in this stage. G2 is not accepted as a completed suite.
+Attempt 01 in 1.1.4 had 15 passed, one failed Wire preview case and four blocked.
+Attempt 02 confirmed the radio style hit area but stopped on an incorrect
+focus assertion in the test. The final targeted attempt accepts the viewport's
+exact native `focusProxy()` and passed. Only `wire_center_arc` changed; earlier
+successful case bodies and common input helpers were preserved. AxisFlow and
+all 63 product runtime files were unchanged. Deferred key-in remained excluded.
+No unit, G3/G4, Linux, installer or manual acceptance run was performed.
+These are targeted native results, not full regression or complete 26.3 support.
 
 ## Document Task Dialog guards
 
