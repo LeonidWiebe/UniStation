@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "kind": "build-targets",
+  "status": "preparation-only; runtime support and installer coexistence pending",
+  "targets": {
+    "windows-x64-fc11-py311": {
+      "os": "windows",
+      "architecture": "x86_64",
+      "python_version": "3.11",
+      "python_abi": "cp311",
+      "python_dll": "python311.dll",
+      "freecad": {
+        "minimum": "1.1.1",
+        "maximum": "1.1.4",
+        "build_revision": null,
+        "source_commit": null,
+        "metadata_minimum": "1.1.1",
+        "metadata_maximum": "1.1.5"
+      },
+      "input": {
+        "package_sha256": "acadb97f1d35a00bcb6098262e80543ce37f3c53028ec5d9e33ae13a780ae57e",
+        "package_bytes": 5650054,
+        "payload_prefix": "Mod/AxisFlow/",
+        "payload_file_count": 34,
+        "axisflow_version": "0.2.1",
+        "axisflow_build_id": "theme_01",
+        "module_sha256": "222678c61f86bb576160c8c939e394470abb2242449fc9d924ea44e9f580426e",
+        "source_commit": "7daa0ffd776eac559ed7468bec43911ec159adbb",
+        "source_archive_path": "sources/AxisFlow-source-7daa0ffd776eac559ed7468bec43911ec159adbb.zip",
+        "source_archive_sha256": "50e1fac197a5fdc226f295973a21b3883ed126593eb37d90f26ce5d8c502f1c6",
+        "source_file_count": 100,
+        "source_info_path": "SOURCE-INFO.md",
+        "source_info_sha256": "7e00c4e578b9cde6b6c2664512767af336b845a013f5ad74858cd3944108ff33",
+        "license_sha256": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2",
+        "supplement_paths": []
+      },
+      "default_mod_directory": "%APPDATA%\\FreeCAD\\v1-1\\Mod",
+      "profile_id": "v1-1",
+      "artifact_suffix": "win64-fc1.1",
+      "installer": {
+        "enabled": false,
+        "reason": "Target preparation only; steps 3-6 pending",
+        "registry_key": "Software\\UniStation\\Setup",
+        "uninstall_key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\UniStation",
+        "owner": "UniStation.WindowsInstaller",
+        "shortcut_label": "UniStation - FreeCAD 1.1"
+      }
+    },
+    "windows-x64-fc263-py313": {
+      "os": "windows",
+      "architecture": "x86_64",
+      "python_version": "3.13",
+      "python_abi": "cp313",
+      "python_dll": "python313.dll",
+      "freecad": {
+        "minimum": "26.3.0",
+        "maximum": "26.3.0",
+        "build_revision": "20261203",
+        "source_commit": "bdfd04f951df2520c80ef7229a83e37b1d89d4a2",
+        "metadata_minimum": "26.3.0.20261203",
+        "metadata_maximum": "26.3.0.20261203"
+      },
+      "input": {
+        "package_sha256": "881355943f5641fddc9eb6a58320107e373a184c8dc79ba297043eab56fd7f43",
+        "package_bytes": 449666,
+        "payload_prefix": "AxisFlow/",
+        "payload_file_count": 31,
+        "axisflow_version": "0.3.0",
+        "axisflow_build_id": "0.3.0-fc263",
+        "module_sha256": "68e260930dd3ef3f2d55f13cb0feaaa343694f5896ed0268d814580d9d603dc5",
+        "source_commit": "6655332d8921d21f8908eddfc721f62816e0b601",
+        "source_archive_path": "sources/AxisFlow-source-6655332d8921d21f8908eddfc721f62816e0b601.zip",
+        "source_archive_sha256": "4db3bc5e5737d895debf0814043c8da2eb0bbac1242b2b5358287125cc7150d0",
+        "source_file_count": 102,
+        "source_info_path": "SOURCE-INFO.md",
+        "source_info_sha256": "d610556211b17593578cc632e3bf4453e1160549e76ab571e015d579758d4047",
+        "license_sha256": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2",
+        "supplement_paths": [
+          "SOURCE-INFO.md",
+          "sources/AxisFlow-source-6655332d8921d21f8908eddfc721f62816e0b601.zip"
+        ]
+      },
+      "default_mod_directory": "%APPDATA%\\FreeCAD\\v26-3\\Mod",
+      "profile_id": "v26-3",
+      "artifact_suffix": "win64-fc26.3",
+      "installer": {
+        "enabled": false,
+        "reason": "Target preparation only; steps 3-6 pending",
+        "registry_key": "Software\\UniStation\\Setup\\FC26.3",
+        "uninstall_key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\UniStation-FC26.3",
+        "owner": "UniStation.WindowsInstaller.FC26.3",
+        "shortcut_label": "UniStation - FreeCAD 26.3"
+      }
+    }
+  }
+}

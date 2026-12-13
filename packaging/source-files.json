@@ -94,6 +94,7 @@
     "packaging/INSTALL.md",
     "packaging/Start-Candidate.ps1",
     "packaging/USER-CHECK.md",
+    "packaging/build-targets.json",
     "packaging/git-hooks/pre-commit",
     "packaging/git-hooks/pre-push",
     "packaging/installer/BUILD.md",
