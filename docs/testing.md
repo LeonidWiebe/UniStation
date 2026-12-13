@@ -40,7 +40,7 @@ cannot yet be distinguished. The original failed result remains unchanged.
 
 The named Wire case now targets the radio style's click area, asserts checked
 state and session mode, establishes viewport focus and records these states.
-This test-only repair has not been run. The gate permits a pinned subset of
+Its radio click was exercised by the targeted retry below. The gate permits a pinned subset of
 the original 20 G2 names for a targeted retry; it cannot select other cases.
 The targeted retry on source `52df7bd` stopped in its first case: the radio
 click worked, but the test wrongly rejected focus on `Gui::View3DInventorViewer`
