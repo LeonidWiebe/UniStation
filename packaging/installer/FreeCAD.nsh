@@ -2,6 +2,12 @@
 !include "WordFunc.nsh"
 !include "StrFunc.nsh"
 ${StrStr}
+!ifndef PYTHON_VERSION
+  !error "PYTHON_VERSION is required. This probe has no fixed Python fallback."
+!endif
+!ifndef PYTHON_DLL
+  !error "PYTHON_DLL is required. This probe has no fixed Python DLL fallback."
+!endif
 
 Var FcExe
 Var FcVersion
@@ -17,8 +23,8 @@ Var FcUser
 
 LangString FcTitle 1049 "FreeCAD для UniStation"
 LangString FcTitle 1033 "FreeCAD for UniStation"
-LangString FcHelp 1049 "Выберите FreeCAD ${FREECAD_MIN}–${FREECAD_MAX}, Windows x64 / Python 3.11."
-LangString FcHelp 1033 "Choose FreeCAD ${FREECAD_MIN}–${FREECAD_MAX}, Windows x64 / Python 3.11."
+LangString FcHelp 1049 "Выберите FreeCAD ${FREECAD_MIN}–${FREECAD_MAX}, Windows x64 / Python ${PYTHON_VERSION}."
+LangString FcHelp 1033 "Choose FreeCAD ${FREECAD_MIN}–${FREECAD_MAX}, Windows x64 / Python ${PYTHON_VERSION}."
 LangString FcAccount 1049 "Установка для: $FcUser. Запускайте ярлык под этой же учётной записью Windows."
 LangString FcAccount 1033 "Installing for: $FcUser. Run the shortcut using this same Windows account."
 LangString FcBrowse 1049 "Обзор…"
@@ -33,14 +39,14 @@ LangString FcChoose 1049 "Укажите полный путь к FreeCAD.exe и
 LangString FcChoose 1033 "Enter the full path to FreeCAD.exe and click Check."
 LangString FcInvalid 1049 "Нужен FreeCAD.exe с FreeCADCmd.exe и FreeCADApp.dll в той же папке."
 LangString FcInvalid 1033 "Choose FreeCAD.exe with FreeCADCmd.exe and FreeCADApp.dll in the same folder."
-LangString FcArch 1049 "Нужна 64-разрядная сборка FreeCAD с Python 3.11 (python311.dll)."
-LangString FcArch 1033 "A 64-bit FreeCAD build with Python 3.11 (python311.dll) is required."
+LangString FcArch 1049 "Нужна 64-разрядная сборка FreeCAD с Python ${PYTHON_VERSION} (${PYTHON_DLL})."
+LangString FcArch 1033 "A 64-bit FreeCAD build with Python ${PYTHON_VERSION} (${PYTHON_DLL}) is required."
 LangString FcProbeFailed 1049 "Не удалось получить версию через FreeCADCmd.exe --version. Выберите исправную установку FreeCAD."
 LangString FcProbeFailed 1033 "FreeCADCmd.exe --version did not return a usable version. Choose a working FreeCAD installation."
 LangString FcUnsupported 1049 "Обнаружен FreeCAD $FcProbeVersion. Для этого дистрибутива допустимы версии ${FREECAD_MIN}–${FREECAD_MAX}."
 LangString FcUnsupported 1033 "Found FreeCAD $FcProbeVersion. This package allows versions ${FREECAD_MIN}–${FREECAD_MAX}."
-LangString FcReady 1049 "Найден FreeCAD $FcVersion, Windows x64 / Python 3.11.$\r$\nПроверена версия и состав файлов; полная совместимость требует рабочей пробы."
-LangString FcReady 1033 "Found FreeCAD $FcVersion, Windows x64 / Python 3.11.$\r$\nVersion and required files checked; full compatibility requires a runtime check."
+LangString FcReady 1049 "Найден FreeCAD $FcVersion, Windows x64 / Python ${PYTHON_VERSION}.$\r$\nПроверены версия и состав файлов; это не полная проверка ABI. Совместимость требует рабочей пробы."
+LangString FcReady 1033 "Found FreeCAD $FcVersion, Windows x64 / Python ${PYTHON_VERSION}.$\r$\nVersion and required files checked; this is not a full ABI probe. Compatibility requires a runtime check."
 
 Function ProbeFreeCAD
   ; Input FcCandidate, outputs FcProbeVersion/FcProbeError. Preserve enum registers.
@@ -68,9 +74,12 @@ Function ProbeFreeCAD
   System::Call 'kernel32::GetBinaryTypeW(w "$FcBin\FreeCADCmd.exe", *i .r1) i .r0'
   StrCmp $0 0 fc_probe_done
   StrCmp $1 6 0 fc_probe_done
-  IfFileExists "$FcBin\python311.dll" 0 fc_probe_done
+  IfFileExists "$FcBin\${PYTHON_DLL}" 0 fc_probe_done
   StrCpy $FcProbeError "$(FcProbeFailed)"
   ; --version returns before module/profile initialization in supported FreeCAD.
+  ; The reported version does not prove the FreeCAD source commit or a full ABI.
+  ; The startup macro checks revision and source hash when the target requires them.
+  ; Installer-time enforcement of that commit is left to the later setup step.
   ; nsExec's timeout is an inactivity timeout, not a total process deadline.
   nsExec::ExecToStack /TIMEOUT=10000 '"$FcBin\FreeCADCmd.exe" --version'
   Pop $0

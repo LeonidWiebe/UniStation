@@ -1,6 +1,19 @@
 """User-invoked startup from the installed shortcut; no document or drawing command."""
 
 
+def _freecad_revision_number(text):
+    if not isinstance(text, str) or not text or not text[0].isdigit():
+        raise RuntimeError(
+            "FreeCAD build revision is missing / Нет номера сборки FreeCAD")
+    end = 1
+    while end < len(text) and text[end].isdigit():
+        end += 1
+    if end < len(text) and text[end].isalnum():
+        raise RuntimeError(
+            "FreeCAD build revision is not delimited / Номер сборки FreeCAD не распознан")
+    return text[:end]
+
+
 def _start_installed_unistation():
     import os
     import struct
@@ -10,28 +23,54 @@ def _start_installed_unistation():
     import FreeCAD as App
     import FreeCADGui as Gui
 
+    if (sys.platform != "win32" or struct.calcsize("P") != 8
+            or sys.version_info[:2] != (int("@PYTHON_MAJOR@"), int("@PYTHON_MINOR@"))):
+        raise RuntimeError(
+            "Windows x64 / Python @PYTHON_VERSION@ is required / "
+            "Требуется Windows x64 / Python @PYTHON_VERSION@")
     version = tuple(int(part) for part in App.Version()[:3])
     minimum = tuple(map(int, "@FREECAD_MIN@".split(".")))
     maximum = tuple(map(int, "@FREECAD_MAX@".split(".")))
     if not minimum <= version <= maximum:
-        raise RuntimeError("FreeCAD @FREECAD_MIN@–@FREECAD_MAX@ is required / Требуется FreeCAD @FREECAD_MIN@–@FREECAD_MAX@")
-    if sys.version_info[:2] != (3, 11) or struct.calcsize("P") != 8:
-        raise RuntimeError("Windows x64 / Python 3.11 is required / Требуется Windows x64 / Python 3.11")
+        raise RuntimeError(
+            "FreeCAD @FREECAD_MIN@–@FREECAD_MAX@ is required / "
+            "Требуется FreeCAD @FREECAD_MIN@–@FREECAD_MAX@")
+    expected_revision = "@FREECAD_REVISION@"
+    expected_commit = "@FREECAD_SOURCE_COMMIT@"
+    if expected_revision or expected_commit:
+        info = App.Version()
+        if len(info) < 8 or info[7] in (None, ""):
+            raise RuntimeError(
+                "FreeCAD revision or source hash is unavailable / "
+                "Нет ревизии или хеша исходников FreeCAD")
+        revision = _freecad_revision_number(str(info[3]))
+        if revision != expected_revision or str(info[7]) != expected_commit:
+            raise RuntimeError(
+                "FreeCAD build revision or source hash is not accepted / "
+                "Ревизия или хеш исходников FreeCAD не приняты")
     root = Path(os.environ["USTN_INSTALLER_MOD_ROOT"]).resolve()
     if (Path(App.getUserAppDataDir()) / "Mod").resolve() != root:
-        raise RuntimeError("The FreeCAD profile differs from the installed profile / Выбран другой профиль FreeCAD")
+        raise RuntimeError(
+            "The FreeCAD profile differs from the installed profile / "
+            "Выбран другой профиль FreeCAD")
     if "UniStationWorkbench" not in Gui.listWorkbenches():
-        raise RuntimeError("UniStation failed to load. See Report view / UniStation не загружен. Откройте панель отчёта")
+        raise RuntimeError(
+            "UniStation failed to load. See Report view / "
+            "UniStation не загружен. Откройте панель отчёта")
     import unistation
     import AxisFlow
     if Path(unistation.__file__).resolve().parent != root / "UniStation" / "unistation":
-        raise RuntimeError("A different UniStation module was loaded / Загружен другой модуль UniStation")
+        raise RuntimeError(
+            "A different UniStation module was loaded / Загружен другой модуль UniStation")
     if Path(AxisFlow.__file__).resolve().parent != root / "AxisFlow":
-        raise RuntimeError("A different AxisFlow module was loaded / Загружен другой модуль AxisFlow")
+        raise RuntimeError(
+            "A different AxisFlow module was loaded / Загружен другой модуль AxisFlow")
     Gui.activateWorkbench("DraftWorkbench")
     if not Gui.activateWorkbench("UniStationWorkbench"):
-        raise RuntimeError("UniStation activation failed / Не удалось активировать UniStation")
-    App.Console.PrintMessage("UniStation: create or open a document / Создайте или откройте документ.\n")
+        raise RuntimeError(
+            "UniStation activation failed / Не удалось активировать UniStation")
+    App.Console.PrintMessage(
+        "UniStation: create or open a document / Создайте или откройте документ.\n")
 
 
 try:
@@ -43,4 +82,5 @@ except Exception as _ustn_error:
 
     _ustn_message = str(_ustn_error)
     _ustn_app.Console.PrintError("UniStation: " + _ustn_message + "\n")
-    _ustn_widgets.QMessageBox.critical(_ustn_gui.getMainWindow(), "UniStation", _ustn_message)
+    _ustn_widgets.QMessageBox.critical(
+        _ustn_gui.getMainWindow(), "UniStation", _ustn_message)

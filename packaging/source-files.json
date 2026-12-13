@@ -133,6 +133,7 @@
     "tests/test_circle.py",
     "tests/test_draft_layer_storage.py",
     "tests/test_gui_diagnostics.py",
+    "tests/test_installer_targets.py",
     "tests/test_keyin.py",
     "tests/test_line.py",
     "tests/test_line_keyin.py",
