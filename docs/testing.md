@@ -5,7 +5,10 @@ acceptance are recorded separately.
 
 ## Document Task Dialog guards
 
-All 13 tests in `tests/test_task_dialogs.py` passed with system Python 3.11.13.
+The first 13 tests in `tests/test_task_dialogs.py` passed with system Python
+3.11.13. After fixing delayed Change Attributes cancellation, a separately
+agreed two-test repeat passed, including the new owner-replacement case.
+Fourteen distinct tests were covered across the two runs.
 They use App/Gui/widget doubles and the actual teardown function bodies from
 geometry input, Locate and Change Attributes. Both API families, document
 switching/deletion/name reuse, foreign forms and idempotent cleanup are covered.

@@ -280,6 +280,35 @@ class TaskDialogTests(unittest.TestCase):
                         self.assertIs(f.control.tasks['B'], foreign)
                     self.assertEqual(f.errors, [])
 
+    def test_change_attributes_delayed_cancel_preserves_new_owner(self):
+        for version in self.versions():
+            with self.subTest(version=version):
+                f = self.fixture(version)
+                old_form, new_form = Widget(), Widget()
+                old = SimpleNamespace(closed=False, locator=None, form=old_form, dialog_scope=f.scope)
+                new = SimpleNamespace(closed=False, form=new_form)
+                f.app.ActiveDocument = f.b
+                if f.scope.scoped:
+                    f.control.tasks.update(A=old_form, B=new_form)
+                else:
+                    f.control.tasks['global'] = new_form
+                ns = {'App': f.app, '_current': new}
+                load_functions('change_attributes_gui.py', ['cancel', 'stop'], ns, 'ChangeAttributesTask')
+                old.stop = MethodType(ns['stop'], old)
+                gui_module = ModuleType('unistation.gui')
+                gui_module._close_task_dialog = f.ns['_close_task_dialog']
+                package = ModuleType('unistation')
+                package.__path__ = []
+                with mock.patch.dict(sys.modules, {'unistation': package, 'unistation.gui': gui_module}):
+                    MethodType(ns['cancel'], old)()
+                self.assertTrue(old.closed)
+                self.assertIs(ns['_current'], new)
+                self.assertFalse(new.closed)
+                self.assertIs(f.control.tasks['B' if f.scope.scoped else 'global'], new_form)
+                if f.scope.scoped:
+                    self.assertNotIn('A', f.control.tasks)
+                self.assertEqual(f.errors, [])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -197,7 +197,8 @@ class ChangeAttributesTask(ResettableCommand):
         if self.closed:
             return False
         self.closed = True
-        _current = None
+        if _current is self:
+            _current = None
         App.removeDocumentObserver(self)
         if self.locator is not None:
             self.locator.stop()
