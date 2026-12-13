@@ -82,11 +82,12 @@ mouse hit testing and manual interaction remain outside this check.
 
 G3a is blocked pending diagnosis of that native crash; its cause and failing
 module are not established. The prior accepted groups are retained without
-repeat. One isolated live diagnostic in 1.1.4 is prepared with selected Python
-boundary tracing and faulthandler, subject to a new GUI/input-readiness agreement.
-It uses an unchanged canonical macro, scenarios, native gate and product payload.
-AxisFlow is unchanged. Tracing affects timing and does not guarantee a native
-dump; a diagnostic pass alone does not establish that the crash is resolved.
+repeat. In a separate traced 1.1.4 run, the timer cancelled Move and the
+document checks passed. During Copy the move callback detected the new link
+and synchronously cancelled input. Python recorded returns from endSession's
+caller, backend cleanup and the move callback. The process then reported an
+access violation and exited with 0xC0000374 while processing events. No final
+result was written. Tracing affects timing. The native cause remains unknown.
 No automatic 26.3 continuation is planned. Full G3a, G3b/G4 and full regression
 remain pending.
 
