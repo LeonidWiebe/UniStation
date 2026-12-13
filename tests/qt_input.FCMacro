@@ -17,9 +17,15 @@ except ImportError:
     from PySide2.QtTest import QTest
 
 root = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(root / "UniStation"))
+gated_root = os.environ.get("USTN_G2_ROOT")
+if not gated_root:
+    sys.path.insert(0, str(root / "UniStation"))
 sys.path.insert(0, str(root / "tests"))
 import gui_diagnostics
+gate = None
+if gated_root:
+    from runtime_gate import RuntimeGate
+    gate = RuntimeGate(gated_root, __file__)
 configured_output = os.environ.get("UNISTATION_TEST_OUTPUT")
 output_dir = Path(configured_output) if configured_output else root / "tmp" / "test-runs" / f"qt-{uuid.uuid4()}"
 output_dir.mkdir(parents=True, exist_ok=True)
@@ -37,7 +43,7 @@ def run_one_case(name, test, doc, begin_context, record_failure, cleanup):
     try:
         begin_context(name, doc)
         detail = test(doc)
-        return {"name": name, "status": "passed", "detail": detail}
+        entry = {"name": name, "status": "passed", "detail": detail}
     except Exception:
         original_error = traceback.format_exc()
         entry = {"name": name, "status": "failed", "error": original_error}
@@ -50,9 +56,13 @@ def run_one_case(name, test, doc, begin_context, record_failure, cleanup):
         entry["name"] = name
         entry["status"] = "failed"
         entry["error"] = original_error
-        return entry
     finally:
-        cleanup()
+        try:
+            cleanup()
+        except Exception:
+            entry["status"] = "failed"
+            entry["cleanup_error"] = traceback.format_exc()
+    return entry
 
 
 def select_axisflow_cases(registered_names, catalog, requested):
@@ -313,8 +323,8 @@ def run():
         action("ConfirmPoint")
         enter((15, 27, 0))
         action("ConfirmPoint")
-        equal(points(doc.Objects[0]), [[10, 20, 0], [15, 27, 0]])
-        return points(doc.Objects[0])
+        equal(points(geometry_objects(doc, 1)[0]), [[10, 20, 0], [15, 27, 0]])
+        return points(geometry_objects(doc, 1)[0])
 
     def keyin_absolute_relative_undo(doc):
         doc.UndoMode = 1
@@ -1085,6 +1095,8 @@ def run():
         start()
         enter((0, 0, 0))
         action("ConfirmPoint")
+        # Command startup may have added persistent document metadata.
+        rollback_baseline = [obj.Name for obj in doc.Objects]
         Draft.make_line = fail_after_create
         try:
             enter((10, 0, 0))
@@ -1092,7 +1104,8 @@ def run():
         finally:
             Draft.make_line = original
         assert observed.get("created_in_doc"), observed
-        assert not doc.Objects and gui._session is None and not AF.isActive()
+        assert geometry_objects(doc, 0) == [] and gui._session is None and not AF.isActive()
+        assert [obj.Name for obj in doc.Objects] == rollback_baseline
         assert doc.getObject(observed["created_name"]) is None
         observed.clear()
 
@@ -1104,7 +1117,7 @@ def run():
             bystander = original(App.Vector(-5, -5, 0), App.Vector(-5, 5, 0))
             doc.recompute()
             before = [obj.Name for obj in doc.Objects]
-            assert before == [bystander.Name], before
+            assert geometry_objects(doc, 1)[0] is bystander, before
             bystander_geometry = points(bystander)
 
             # Factory failure in the same document: only the new object goes.
@@ -2186,7 +2199,7 @@ def run():
         wire_start()
         wire_points()
         wire_button("unistation_close_contour")
-        obj = doc.Objects[0]
+        obj = geometry_objects(doc, 1)[0]
         assert obj.Closed and obj.Shape.isClosed() and not obj.MakeFace
         assert len(obj.Shape.Edges) == 3 and len(obj.Points) == 3
         assert gui._session is None and not AF.isActive()
@@ -2243,7 +2256,7 @@ def run():
         wire_start()
         wire_points()
         wire_button("unistation_finish_wire")
-        equal(points(doc.Objects[0]), expected)
+        equal(points(geometry_objects(doc, 1)[0]), expected)
 
     def wire_lifecycle(doc):
         wire_start()
@@ -2267,17 +2280,23 @@ def run():
     def wire_failure(doc):
         import Draft
         original = Draft.make_wire
+        observed = {}
         def fail(*args, **kwargs):
-            original(*args, **kwargs)
+            created = original(*args, **kwargs)
+            observed['name'] = created.Name
             raise RuntimeError("intentional wire rollback test")
         wire_start()
         wire_points()
+        before = [obj.Name for obj in doc.Objects]
         Draft.make_wire = fail
         try:
             action("FinishLine")
         finally:
             Draft.make_wire = original
-        assert not doc.Objects and gui._session is None and not AF.isActive()
+        assert geometry_objects(doc, 0) == [] and gui._session is None and not AF.isActive()
+        assert observed and doc.getObject(observed['name']) is None
+        assert [obj.Name for obj in doc.Objects] == before
+        return {'factory_failure_observed': True, 'preexisting_objects_preserved': before}
 
     def circle_start():
         Gui.runCommand("UniStation_Circle")
@@ -2321,7 +2340,7 @@ def run():
         circle_start()
         frame(True)
         wire_points(((10, 20, 0), (13, 24, 0)))
-        check_circle(doc.Objects[0], App.Vector(10, 20, 0), 5)
+        check_circle(geometry_objects(doc, 1)[0], App.Vector(10, 20, 0), 5)
 
     def circle_plane(doc):
         wp = WorkingPlane.get_working_plane()
@@ -2330,7 +2349,23 @@ def run():
         center, normal = App.Vector(wp.position), App.Vector(wp.axis)
         circle_start()
         wire_points(((0, 0, 0), (3, 4, 0)))
-        check_circle(doc.Objects[0], center, 5, normal)
+        check_circle(geometry_objects(doc, 1)[0], center, 5, normal)
+        # WorkingPlane is only the initial frame. Rotate the live compass after
+        # accepting the center, without changing that accepted world point.
+        circle_start()
+        wire_points(((0, 0, 0),))
+        session = gui._session
+        saved = App.Vector(session.first)
+        rotation = App.Rotation(App.Vector(0, 1, 0), 45)
+        u, v, n = [rotation.multVec(axis) for axis in
+                   (App.Vector(1, 0, 0), App.Vector(0, 1, 0), App.Vector(0, 0, 1))]
+        AF.setPlane(u, v, n)
+        wait()
+        equal([list(session.first)], [list(saved)])
+        wire_points(((3, 4, 0),))
+        check_circle(geometry_objects(doc, 2)[-1], saved, 5, n)
+        return {'initial_normal': list(normal), 'live_normal': list(n),
+                'accepted_center_unchanged': list(saved)}
 
     def circle_polar(doc):
         circle_start()
@@ -2422,19 +2457,25 @@ def run():
     def circle_failure(doc):
         import Draft
         original = Draft.make_circle
+        observed = {}
         def fail(*args, **kwargs):
-            original(*args, **kwargs)
+            created = original(*args, **kwargs)
+            observed['name'] = created.Name
             raise RuntimeError("intentional circle rollback test")
         circle_start()
         enter((0, 0, 0))
         action("ConfirmPoint")
+        before = [obj.Name for obj in doc.Objects]
         Draft.make_circle = fail
         try:
             enter((5, 0, 0))
             action("ConfirmPoint")
         finally:
             Draft.make_circle = original
-        assert not doc.Objects and gui._session is None and not AF.isActive()
+        assert geometry_objects(doc, 0) == [] and gui._session is None and not AF.isActive()
+        assert observed and doc.getObject(observed['name']) is None
+        assert [obj.Name for obj in doc.Objects] == before
+        return {'factory_failure_observed': True, 'preexisting_objects_preserved': before}
 
     def arc_start(world=True):
         Gui.runCommand("UniStation_Arc")
@@ -2477,7 +2518,7 @@ def run():
         check_arc(reopened.Objects[0], expected)
 
     def arc_directions(doc):
-        for angles in ((0, 45, 90), (0, -45, -90), (0, 180, 270), (0, -180, -270)):
+        for index, angles in enumerate(((0, 45, 90), (0, -45, -90), (0, 180, 270), (0, -180, -270)), 1):
             # AxisFlow's decimal fields do not accept scientific notation.
             expected = [App.Vector(round(10*math.cos(math.radians(a)), 8),
                                    round(10*math.sin(math.radians(a)), 8), 0) for a in angles]
@@ -2488,7 +2529,7 @@ def run():
             equal([list(p) for p in gui._session.points], [list(p) for p in expected[:2]])
             enter(tuple(expected[2]))
             action("ConfirmPoint")
-            check_arc(doc.Objects[-1], expected)
+            check_arc(geometry_objects(doc, index)[-1], expected)
 
     def arc_plane(doc):
         wp = WorkingPlane.get_working_plane()
@@ -2498,7 +2539,20 @@ def run():
                     wp.position + 10*wp.u]
         arc_start(False)
         wire_points(((0, 0, 0), (5, 5, 0), (5, -5, 0)))
-        check_arc(doc.Objects[0], expected)
+        check_arc(geometry_objects(doc, 1)[0], expected)
+        arc_start(False)
+        wire_points(((0, 0, 0), (5, 5, 0)))
+        session = gui._session
+        accepted = [App.Vector(point) for point in session.points]
+        u, v, n = App.Vector(0, 0, 1), App.Vector(0, 1, 0), App.Vector(-1, 0, 0)
+        AF.setPlane(u, v, n)
+        wait()
+        equal([list(point) for point in session.points], [list(point) for point in accepted])
+        third = accepted[-1] + 5*u - 5*v
+        wire_points(((5, -5, 0),))
+        check_arc(geometry_objects(doc, 2)[-1], accepted + [third])
+        return {'accepted_world_points': [list(point) for point in accepted],
+                'third_world_point': list(third), 'live_normal': list(n)}
 
     def arc_retry(doc):
         arc_start()
@@ -2556,18 +2610,24 @@ def run():
     def arc_failure(doc):
         import Draft
         original = Draft.make_circle
+        observed = {}
         def fail(*args, **kwargs):
-            original(*args, **kwargs)
+            created = original(*args, **kwargs)
+            observed['name'] = created.Name
             raise RuntimeError("intentional arc rollback test")
         arc_start()
         wire_points(((0, 0, 0), (5, 5, 0)))
+        before = [obj.Name for obj in doc.Objects]
         Draft.make_circle = fail
         try:
             enter((10, 0, 0))
             action("ConfirmPoint")
         finally:
             Draft.make_circle = original
-        assert not doc.Objects and gui._session is None and not AF.isActive()
+        assert geometry_objects(doc, 0) == [] and gui._session is None and not AF.isActive()
+        assert observed and doc.getObject(observed['name']) is None
+        assert [obj.Name for obj in doc.Objects] == before
+        return {'factory_failure_observed': True, 'preexisting_objects_preserved': before}
 
     def transform_fixture(doc):
         import Draft
@@ -2599,7 +2659,7 @@ def run():
         assert gui._session.backend.ghost.whichChild.getValue() == -3
         assert all(o.Placement == p for o, p in zip(objects, initial))
         action("ConfirmPoint")
-        assert gui._session is None and not AF.isActive() and len(doc.Objects) == 2
+        assert gui._session is None and not AF.isActive() and len(geometry_objects(doc, 2)) == 2
         delta = App.Vector(-4.5, 6.25, 2)
         equal([list(o.Placement.Base) for o in objects], [list(p.Base + delta) for p in initial])
         assert doc.UndoCount == before + 1
@@ -2615,22 +2675,22 @@ def run():
         before = doc.UndoCount
         transform_start(True, True)
         wire_points(((10, 20, 0), (15, 27, 3)))
-        assert len(doc.Objects) == 4 and gui._session is None and not AF.isActive()
+        assert len(geometry_objects(doc, 4)) == 4 and gui._session is None and not AF.isActive()
         assert all(o.Placement == p for o, p in zip(objects, initial))
-        copies = [o for o in doc.Objects if o not in objects]
+        copies = [o for o in geometry_objects(doc, 4) if o not in objects]
         assert all(hasattr(o, "Proxy") for o in copies)
         equal([list(o.Placement.Base) for o in copies],
               [list(p.Base + App.Vector(5, 7, 3)) for p in initial])
         assert doc.UndoCount == before + 1
         doc.undo()
-        assert len(doc.Objects) == 2
+        assert len(geometry_objects(doc, 2)) == 2
         doc.redo()
-        assert len(doc.Objects) == 4
+        assert len(geometry_objects(doc, 4)) == 4
         path = str(output_dir / "copy.FCStd")
         doc.saveAs(path)
         App.closeDocument(doc.Name)
         reopened = App.openDocument(path)
-        assert len(reopened.Objects) == 4 and all(o.Shape.isValid() for o in reopened.Objects)
+        assert len(geometry_objects(reopened, 4)) == 4 and all(o.Shape.isValid() for o in geometry_objects(reopened, 4))
 
     def transform_plane(doc):
         objects = transform_fixture(doc)
@@ -2730,7 +2790,7 @@ def run():
                 wire_points(((0, 0, 0), (10, 0, 0)))
             finally:
                 Draft.move = original
-            assert gui._session is None and not AF.isActive() and len(doc.Objects) == 2
+            assert gui._session is None and not AF.isActive() and len(geometry_objects(doc, 2)) == 2
             assert all(o.Placement == p for o, p in zip(objects, initial))
             # The failure really happened after the transform took effect.
             assert observed.get("copy") is copy, observed
@@ -2751,7 +2811,7 @@ def run():
             doc.recompute()
             bystander_placement = App.Placement(bystander.Placement)
             bystander_points = points(bystander)
-            original_names = [o.Name for o in objects] + [bystander.Name]
+            original_names = [o.Name for o in doc.Objects]
             for copy in (False, True):
                 Gui.Selection.clearSelection()
                 for obj in objects:
@@ -2791,7 +2851,7 @@ def run():
             wire_points(((0, 0, 0), (10, 0, 0)))
             assert gui._session is None and not AF.isActive()
             # Two fixture objects plus the untouched bystander.
-            assert len(doc.Objects) == 3
+            assert len(geometry_objects(doc, 3)) == 3
             assert doc.getObject(bystander.Name) is bystander
             equal([list(o.Placement.Base) for o in objects],
                   [list(p.Base + App.Vector(10, 0, 0)) for p in initial])
@@ -3457,6 +3517,10 @@ def run():
     results["scope_sha256"] = hashlib.sha256(catalog_bytes).hexdigest()
     results["included_qt"] = list(catalog["included_qt"])
     results["deferred_qt"] = list(catalog["deferred_qt"])
+    if gate:
+        assert set(selected_names) == set(gate.spec["cases"]), "G2 selection differs from pinned cases"
+        assert selected_names == gate.spec["execution_order"], "G2 execution order changed"
+        assert results["scope_sha256"] == gate.spec["scope_sha256"], "Scope changed"
 
     def begin_case(name, doc):
         trace.begin(name, doc.Name)
@@ -3470,12 +3534,21 @@ def run():
         return {"diagnostics_path": str(path)}
 
     def cleanup_case():
-        gui.cancel()
-        AF.endSession()
-        AF.setSetting("useSnapping", False)
-        for remaining in list(App.listDocuments()):
-            App.closeDocument(remaining)
+        errors = []
+        steps = [gui.cancel, AF.endSession, lambda: AF.setSetting("useSnapping", False)]
+        if gate:
+            steps.append(gate.close_documents)
+        else:
+            steps.append(lambda: [App.closeDocument(name) for name in list(App.listDocuments())])
+        for step in steps:
+            try:
+                step()
+            except Exception:
+                errors.append(traceback.format_exc())
         wait()
+        assert not errors, "\n".join(errors)
+        assert gui.active_input() is None and not AF.isActive(), "Input remains after cleanup"
+        assert not App.listDocuments(), "Documents remain after cleanup"
 
     for name, test in cases:
         App.Console.PrintLog("UniStation GUI case: " + name + "\n")
@@ -3488,19 +3561,52 @@ def run():
         results["cases"].append(run_one_case(
             name, test, doc, begin_case, record_case_failure, cleanup_case))
         output.write_text(json.dumps(results, indent=2), encoding="utf-8")
+        if gate and results["cases"][-1]["status"] != "passed":
+            break
+    executed_names = [case["name"] for case in results["cases"]]
+    results["blocked"] = [name for name in selected_names if name not in executed_names]
     results["status"] = "passed" if all(c["status"] == "passed" for c in results["cases"]) else "failed"
+    if results["blocked"]:
+        results["status"] = "failed"
     output.write_text(json.dumps(results, indent=2), encoding="utf-8")
-    QtCore.QTimer.singleShot(0, Gui.getMainWindow().close)
 
 
 def guarded_run():
     try:
+        if gate:
+            results["batch"] = "G2"
+            results["identity"] = gate.verify(App, Gui, QtCore.qVersion())
+            results["pid"] = os.getpid()
+            results["target_id"] = gate.spec["target_id"]
         run()
     except Exception:
         results["status"] = "error"
         results["error"] = traceback.format_exc()
+        # Preserve the primary error before final cleanup.
         output.write_text(json.dumps(results, indent=2), encoding="utf-8")
-        Gui.getMainWindow().close()
+    finally:
+        if gate and gate.observing:
+            errors = []
+            import AxisFlow as AF
+            from unistation import gui
+            for step in (gui.cancel, AF.endSession, gate.close_documents, gate.check_payload, gate.detach):
+                try:
+                    step()
+                except Exception:
+                    errors.append(traceback.format_exc())
+            results["final_cleanup_errors"] = errors
+            results["documents_after_cleanup"] = list(App.listDocuments())
+            results["input_active_after_cleanup"] = bool(AF.isActive() or gui.active_input() is not None)
+            if errors or results["documents_after_cleanup"] or results["input_active_after_cleanup"]:
+                results["status"] = "failed"
+        results["executed"] = len(results["cases"])
+        results["passed"] = sum(c["status"] == "passed" for c in results["cases"])
+        if gate:
+            results["blocked"] = [name for name in gate.spec["cases"] if name not in
+                                  [c["name"] for c in results["cases"]]]
+        output.write_text(json.dumps(results, indent=2), encoding="utf-8")
+        if gate is None or gate.owned_process:
+            QtCore.QTimer.singleShot(0, Gui.getMainWindow().close)
 
 
 QtCore.QTimer.singleShot(1500, guarded_run)

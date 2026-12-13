@@ -30,6 +30,18 @@ regression. Internal native callback/observer lists were not enumerated.
 G2 and later batches have not run. The probe remains separate from the
 `axisflow-core` filter; a repeat requires new GUI agreement and a new run id.
 
+G2 is being prepared for the same two runtimes; no G2 GUI or unit run has
+executed. Its pinned 20-case subset covers the six default commands, Wire arcs
+and closure, tilted/live compass planes, Move/Copy, Undo/Redo, save/reopen and
+deliberate rollback failures. The gated mode of `tests/qt_input.FCMacro` uses
+the installed isolated Mod, with `tests/runtime_gate.py` checking process,
+profile, payload and native DLL identity. It stops on the first failed case
+and preserves primary errors and cleanup failures. Geometry assertions count
+Part features separately from document metadata; rollback checks retain the
+pre-existing object inventory. Circle/Arc plane cases also change the live
+compass after point acceptance. Deferred key-in cases remain excluded.
+Fresh profiles and explicit GUI/input-readiness agreement are required.
+
 ## Document Task Dialog guards
 
 The first 13 tests in `tests/test_task_dialogs.py` passed with system Python

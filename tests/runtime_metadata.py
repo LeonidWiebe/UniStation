@@ -14,7 +14,8 @@ def native_modules():
     kernel.GetModuleFileNameW.restype = wintypes.DWORD
     result = {}
     for name in ("FreeCADGui.dll", "FreeCADApp.dll", "FreeCADBase.dll",
-                 "Qt6Core.dll", "Coin4.dll", "python311.dll"):
+                 "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Coin4.dll",
+                 "python311.dll", "python313.dll"):
         handle = kernel.GetModuleHandleW(name)
         buffer = ctypes.create_unicode_buffer(32768)
         result[name] = buffer.value if handle and kernel.GetModuleFileNameW(

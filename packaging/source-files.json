@@ -128,6 +128,7 @@
     "tests/palette_editor.FCMacro",
     "tests/plot_pdf.FCMacro",
     "tests/qt_input.FCMacro",
+    "tests/runtime_gate.py",
     "tests/runtime_metadata.py",
     "tests/task_dialog_lifecycle.FCMacro",
     "tests/test_acceptance.py",
