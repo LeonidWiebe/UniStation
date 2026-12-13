@@ -13,13 +13,22 @@ a loading gate; geometry, Task Dialog lifecycle and user input were not tested.
 AxisFlow binaries and project sources were unchanged.
 
 [`tests/task_dialog_lifecycle.FCMacro`](../tests/task_dialog_lifecycle.FCMacro)
-is the separate G1 probe under preparation, not an accepted native result.
-Its explicit four-case selection covers Geometry, standalone Locate, Change
-Attributes and delayed cancellation after owner replacement. It uses real
-documents, native task content and QWidget pointers, without QtTest or OS input.
-Each target needs a fresh pinned payload/profile and explicit GUI agreement.
-It does not belong to the `axisflow-core` filter and does not enumerate native
-AxisFlow callbacks. Syntax review alone does not establish runtime success.
+passed its four explicit G1 cases on each target, first FreeCAD 1.1.4, then
+26.3.0, using source commit `f5caef8` and fresh isolated profiles. Both processes
+exited with code 0; blocked cases and cleanup errors were empty. The cases cover
+Line lifecycle, standalone Locate, Change Attributes and delayed cancellation
+after owner replacement, with real documents, native task content and QWidget
+pointers. Foreign tasks and the new owner survived stale teardown; repeated
+command starts and document deletion completed cleanly. All 101/100 installed
+payload files retained their hashes. No unit run, QtTest or OS input was added.
+
+The legacy delayed-cancel path had already closed the old global form before
+the queued cancellation; in 26.3 both document forms still existed. Both paths
+preserved the new owner. These results cover the four named lifecycle cases,
+not drawing geometry, gestures, Undo/Redo, full ABI, manual acceptance or full
+regression. Internal native callback/observer lists were not enumerated.
+G2 and later batches have not run. The probe remains separate from the
+`axisflow-core` filter; a repeat requires new GUI agreement and a new run id.
 
 ## Document Task Dialog guards
 
