@@ -2087,6 +2087,54 @@ def run():
     def wire_center_arc(doc):
         import Part
 
+        mode_clicks = []
+
+        def mode_state(button, click_rect, position):
+            current = gui._session
+            return {'button': button.objectName(), 'checked': button.isChecked(),
+                    'session_arc_enabled': current.arc_enabled if current else None,
+                    'button_size': [button.width(), button.height()],
+                    'click_rect': [click_rect.x(), click_rect.y(), click_rect.width(), click_rect.height()],
+                    'click_position': [position.x(), position.y()],
+                    'old_default_center_hits': click_rect.contains(button.rect().center())}
+
+        def choose_mode(button, arc_enabled):
+            # QRadioButton hitButton uses the style's ClickRect, which need not
+            # include the center of the full layout-expanded widget.
+            button.window().activateWindow()
+            wait()
+            assert button.isVisible() and button.isEnabled()
+            option = QtWidgets.QStyleOptionButton()
+            button.initStyleOption(option)
+            style = button.style()
+            hit = style.subElementRect(QtWidgets.QStyle.SE_RadioButtonClickRect, option, button)
+            indicator = style.subElementRect(QtWidgets.QStyle.SE_RadioButtonIndicator, option, button)
+            position = indicator.center() if hit.contains(indicator.center()) else hit.center()
+            assert not hit.isEmpty() and button.rect().contains(position)
+            before = mode_state(button, hit, position)
+            trace.add_event('before_wire_radio', (0, 0, 0), False, before)
+            QTest.mouseClick(button, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, position)
+            wait()
+            after = mode_state(button, hit, position)
+            trace.add_event('after_wire_radio', (0, 0, 0), False, after)
+            mode_clicks.append({'before': before, 'after': after})
+            assert button.isChecked() and gui._session.arc_enabled is arc_enabled, after
+
+        def preview_at(point):
+            window = Gui.getMainWindow()
+            window.activateWindow()
+            window.raise_()
+            gl = viewport()
+            gl.setFocus(QtCore.Qt.OtherFocusReason)
+            wait()
+            focus = QtWidgets.QApplication.focusWidget()
+            assert focus is gl or (focus is not None and gl.isAncestorOf(focus)), \
+                'Wire preview requires focus in its own viewport'
+            mouse_at(point)
+            current = gui._session
+            assert current is not None and current._cursor is not None, \
+                'Qt move did not reach the live Wire preview callback'
+
         doc.UndoMode = 1
         wire_start()
         session = gui._session
@@ -2095,15 +2143,16 @@ def run():
         line = backend.panel.form.findChild(QtWidgets.QRadioButton, 'unistation_wire_line')
         assert line.isChecked()
         wire_points(((0, 0, 0), (10, 0, 0)))
-        QTest.mouseClick(arc, QtCore.Qt.LeftButton)
-        mouse_at(App.Vector(10, 5, 0))
+        choose_mode(arc, True)
+        preview_at(App.Vector(10, 5, 0))
+        assert backend._wire_guides is not None, 'Arc preview guides were not created'
         (_, circle_lines), (_, radius_lines) = backend._wire_guides
         assert circle_lines.numVertices[0] > 2 and radius_lines.numVertices[0] == 2
 
         wire_points(((0, 5, 0),))
         assert AF.getMode() == 'polar'
         equal([list(AF.getState()['origin'])], [[10, 5, 0]])
-        mouse_at(App.Vector(20, 5, 0))
+        preview_at(App.Vector(20, 5, 0))
         assert circle_lines.numVertices[0] == 0 and radius_lines.numVertices[0] == 3
         assert backend.lines.numVertices[0] > 3 and len(session.points) == 2
         wire_points(((5, 0, 0),))
@@ -2112,7 +2161,7 @@ def run():
 
         wire_points(((0, 5, 0),))
         assert AF.getMode() == 'polar'
-        QTest.mouseClick(line, QtCore.Qt.LeftButton)
+        choose_mode(line, False)
         assert AF.getMode() == 'rect' and session.arc_frame is None
         equal([list(AF.getState()['origin'])], [[15, 5, 0]])
         wire_points(((5, 0, 0),))
@@ -2135,7 +2184,7 @@ def run():
         assert gui._session is closing_session and len(closing_session.points) == 2
         geometry_objects(doc, 1)
         arc_button = closing_backend.panel.form.findChild(QtWidgets.QRadioButton, 'unistation_wire_arc')
-        QTest.mouseClick(arc_button, QtCore.Qt.LeftButton)
+        choose_mode(arc_button, True)
         wire_points(((-5, 0, 0),))
         assert AF.getMode() == 'polar'
         equal([list(AF.getState()['origin'])], [[5, 0, 0]])
@@ -2168,6 +2217,7 @@ def run():
         assert restored.Shape.isValid() and restored.Shape.isClosed()
         assert len(restored.Shape.Edges) == 2
         return {"vertices": points(obj), "arc_radius": arcs[0].Curve.Radius,
+                "mode_clicks": mode_clicks,
                 "two_vertex_closure": {"edges": 2, "closed": True, "radius": 5,
                                        "undo_redo": True}}
 

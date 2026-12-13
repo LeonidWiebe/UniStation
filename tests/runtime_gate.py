@@ -7,6 +7,15 @@ import sys
 
 from runtime_metadata import native_modules
 
+G2_CASES = frozenset((
+    'defaults_line', 'defaults_wire', 'defaults_circle', 'defaults_arc',
+    'defaults_move', 'defaults_copy', 'wire_center_arc', 'wire_closed_button',
+    'wire_closed_first_point_world', 'wire_tilted_plane', 'circle_tilted_plane',
+    'arc_tilted_plane', 'move_local_preview_undo', 'copy_world_undo_save',
+    'transform_tilted_plane', 'wire_rollback', 'circle_rollback', 'arc_rollback',
+    'transform_rollback', 'transaction_rollback',
+))
+
 
 def require(condition, message):
     if not condition:
@@ -41,8 +50,9 @@ class RuntimeGate:
         for path, digest in spec['driver_sha256'].items():
             require(sha(path) == digest, 'Pinned test driver changed: ' + path)
         require(os.environ.get('UNISTATION_GUI_CASES') == ','.join(spec['cases']),
-                'G2 requires the exact pinned nonempty 20-case filter')
-        require(len(spec['cases']) == len(set(spec['cases'])) == 20, 'Invalid G2 selection')
+                'G2 requires the exact pinned nonempty filter')
+        require(0 < len(spec['cases']) == len(set(spec['cases'])) <= 20
+                and set(spec['cases']) <= G2_CASES, 'Invalid G2 selection')
         require(Path(os.environ['UNISTATION_TEST_OUTPUT']).resolve() == self.root,
                 'Wrong suite output path')
         version = list(app.Version())

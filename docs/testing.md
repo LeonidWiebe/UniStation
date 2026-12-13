@@ -30,17 +30,33 @@ regression. Internal native callback/observer lists were not enumerated.
 G2 and later batches have not run. The probe remains separate from the
 `axisflow-core` filter; a repeat requires new GUI agreement and a new run id.
 
-G2 is being prepared for the same two runtimes; no G2 GUI or unit run has
-executed. Its pinned 20-case subset covers the six default commands, Wire arcs
-and closure, tilted/live compass planes, Move/Copy, Undo/Redo, save/reopen and
-deliberate rollback failures. The gated mode of `tests/qt_input.FCMacro` uses
+G2 was run on source commit `2d33971` in FreeCAD 1.1.4: 15 cases passed,
+`wire_center_arc` failed and four following cases were blocked. FreeCAD 26.3
+was not started. The process exited with code 0, but the suite failed; cleanup
+reported no errors, documents or active input. The failure occurred while
+unpacking absent Wire preview guides. The recorded diagnostics did not capture
+the Arc radio state, so a missed mode click and an undelivered viewport move
+cannot yet be distinguished. The original failed result remains unchanged.
+
+The named Wire case now targets the radio style's click area, asserts checked
+state and session mode, establishes viewport focus and records these states.
+This test-only repair has not been run. The gate permits a pinned subset of
+the original 20 G2 names for a targeted retry; it cannot select other cases.
+The next proposed run is this failed case plus the four blocked cases in 1.1.4,
+then, only on success, the full original 20 in 26.3. The 15 successful 1.1.4
+case bodies and common input helpers are unchanged and will not be repeated.
+
+The 20-case subset covers the six default commands, Wire arcs and closure,
+tilted/live compass planes, Move/Copy, Undo/Redo, save/reopen and deliberate
+rollback failures. The gated mode of `tests/qt_input.FCMacro` uses
 the installed isolated Mod, with `tests/runtime_gate.py` checking process,
 profile, payload and native DLL identity. It stops on the first failed case
 and preserves primary errors and cleanup failures. Geometry assertions count
 Part features separately from document metadata; rollback checks retain the
 pre-existing object inventory. Circle/Arc plane cases also change the live
 compass after point acceptance. Deferred key-in cases remain excluded.
-Fresh profiles and explicit GUI/input-readiness agreement are required.
+Fresh profiles and new explicit GUI/input-readiness agreement are required.
+No unit tests were run in this stage. G2 is not accepted as a completed suite.
 
 ## Document Task Dialog guards
 
