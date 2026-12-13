@@ -1,0 +1,469 @@
+"""Explicit native G1 probe; isolated process/profile and prior GUI agreement required.
+
+No QtTest, OS input, point submission, production monkeypatching or AxisFlow edits.
+Read USTN_G1_ROOT/RUN.json; never prepend a checkout to the installed Mod path.
+This probe is separate from the axisflow-core Qt allowlist.
+"""
+import ctypes
+from ctypes import wintypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+import time
+import traceback
+
+import FreeCAD as App
+import FreeCADGui as Gui
+from PySide import QtCore, QtWidgets
+from shiboken6 import getCppPointer, isValid
+
+CASES = ('task_geometry_scope', 'task_locate_scope', 'task_attributes_scope',
+         'task_attributes_delayed_cancel')
+run = Path(os.environ['USTN_G1_ROOT']).resolve()
+spec = json.loads((run / 'RUN.json').read_text(encoding='utf-8-sig'))
+output = run / 'g1-result.json'
+report = {'batch': 'G1', 'status': 'running', 'pid': os.getpid(),
+          'target_id': spec['target_id'], 'requested': list(CASES), 'cases': [],
+          'input_events': False, 'point_submission': False,
+          'freecad': list(App.Version()), 'python': sys.version, 'qt': QtCore.qVersion()}
+owned_documents = []
+kept = []
+current_detail = []
+U = L = C = AF = None
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def save():
+    output.write_bytes((json.dumps(report, ensure_ascii=False, indent=2)+'\n').encode('utf-8'))
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def settle(milliseconds=350):
+    """Deliver lifecycle timers/deletions without synthesizing user input."""
+    end = time.monotonic() + milliseconds / 1000
+    while time.monotonic() < end:
+        QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents, 10)
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+        time.sleep(0.005)
+
+
+def arguments(document):
+    # Independent use of the pinned native API, not TaskDialogScope as an oracle.
+    return (Gui.getDocument(document.Name),) if spec['freecad_version'][:2] == ['26', '3'] else ()
+
+
+def content(document):
+    args = arguments(document)
+    if not Gui.Control.activeDialog(*args):
+        return []
+    task = Gui.Control.activeTaskDialog(*args)
+    require(task is not None, 'Native active task wrapper is missing')
+    value = task.getDialogContent()
+    return list(value) if isinstance(value, (tuple, list)) else [value]
+
+
+def owns(document, form, label):
+    require(isValid(form), label + ': form destroyed')
+    pointer = int(getCppPointer(form)[0])
+    widgets = [widget for widget in content(document)
+               if isinstance(widget, QtWidgets.QWidget) and isValid(widget)]
+    found = any(int(getCppPointer(widget)[0]) == pointer or widget.isAncestorOf(form)
+                for widget in widgets)
+    require(found, label + ': native dialog does not contain expected form')
+    current_detail.append({'checkpoint': label, 'document': document.Name,
+                           'gui_document_type': type(Gui.getDocument(document.Name)).__name__,
+                           'form_pointer': pointer,
+                           'content_pointers': [int(getCppPointer(widget)[0]) for widget in widgets]})
+
+
+class ForeignTask:
+    def __init__(self):
+        self.form = QtWidgets.QWidget()
+        self.form.setObjectName('ustn_g1_foreign_task')
+        layout = QtWidgets.QVBoxLayout(self.form)
+        layout.addWidget(QtWidgets.QLabel('G1 foreign task sentinel', self.form))
+
+    def getStandardButtons(self):
+        return QtWidgets.QDialogButtonBox.Close
+
+    def reject(self):
+        return True
+
+    def isAllowedAlterDocument(self):
+        return True
+
+    def isAllowedAlterView(self):
+        return True
+
+    def isAllowedAlterSelection(self):
+        return True
+
+
+def foreign(document):
+    require(not Gui.Control.activeDialog(*arguments(document)), 'Unexpected task before sentinel')
+    task = ForeignTask()
+    kept.append(task)
+    Gui.Control.showDialog(task, *arguments(document))
+    owns(document, task.form, 'foreign shown')
+    return task
+
+
+def close_dialog(document):
+    Gui.Control.closeDialog(*arguments(document))
+    settle(50)
+    require(not Gui.Control.activeDialog(*arguments(document)), 'Dialog did not close')
+
+
+def activate(document):
+    App.setActiveDocument(document.Name)
+    require(App.ActiveDocument is document and Gui.activeDocument().Document is document,
+            'App/Gui active document mismatch')
+
+
+def documents(label):
+    a = App.newDocument('G1_' + label + '_A')
+    owned_documents.append(a.Name)
+    b = App.newDocument('G1_' + label + '_B')
+    owned_documents.append(b.Name)
+    for doc in (a, b):
+        activate(doc)
+        Gui.activeDocument().activeView().setNavigationType('Gui::CADNavigationStyle')
+    activate(a)
+    settle(100)
+    return a, b
+
+
+def delete(document):
+    name = document.Name
+    require(name in owned_documents, 'Refusing to close an unowned document')
+    App.closeDocument(name)
+    settle()
+    require(name not in App.listDocuments(), 'Owned document did not close')
+
+
+def geometry_live(document):
+    U.start('line')
+    session = U._session
+    require(session is not None and not session.closed and session.started, 'Line did not start')
+    backend = session.backend
+    require(backend.doc is document and backend._observing and backend._node_attached
+            and backend._graph_held and backend.timer.isActive(), 'Geometry resources not acquired')
+    require(backend.graph.findChild(backend.node) >= 0 and AF.isActive(), 'Native preview/input missing')
+    owns(document, backend.panel.form, 'Line owns original task')
+    return session
+
+
+def geometry_closed(session, graph=None, node=None):
+    backend = session.backend
+    require(session.closed and backend.closed and not backend.timer.isActive(), 'Geometry still running')
+    require(not backend._observing and not backend._node_attached and not backend._graph_held,
+            'Geometry did not release observer/preview/reference')
+    if graph is not None:
+        require(graph.findChild(node) == -1, 'Coin preview still attached to living view')
+    require(U._session is None and not AF.isActive(), 'Geometry/input owner survived teardown')
+
+
+def task_geometry_scope():
+    a, b = documents('Geometry')
+    old = geometry_live(a)
+    graph, node = old.backend.graph, old.backend.node
+    # Immediate A -> B -> A exercises original-document lookup before the guard tick.
+    activate(b)
+    activate(a)
+    # Native input may synchronously cancel on a document change; both paths
+    # must release cleanly. Do not require a tool to survive leaving its view.
+    if old.closed:
+        geometry_closed(old, graph, node)
+        current_detail.append({'immediate_A_B_A': 'cancelled cleanly; restarting in A'})
+        old = geometry_live(a)
+        graph, node = old.backend.graph, old.backend.node
+    else:
+        owns(a, old.backend.panel.form, 'Line after immediate A-B-A')
+    old_form = old.backend.panel.form
+    if arguments(b):
+        # 26.3 permits a real B task while A still owns its task/resources.
+        sentinel = foreign(b)
+        activate(b)
+        settle()
+        geometry_closed(old, graph, node)
+    else:
+        activate(b)
+        settle()
+        geometry_closed(old, graph, node)
+        sentinel = foreign(b)
+    old.cancel()
+    old.backend.close()
+    require(not U._close_task_dialog(old_form, old.backend.dialog_scope),
+            'Stale geometry form closed a foreign task')
+    owns(b, sentinel.form, 'foreign survives delayed geometry teardown')
+    delete(a)
+    owns(b, sentinel.form, 'foreign survives deletion of old A')
+    close_dialog(b)
+    fresh = geometry_live(b)
+    delete(b)  # real Gui document-deletion observer, before its view is destroyed
+    geometry_closed(fresh)
+    old.cancel()
+    current_detail.append({'restart_and_document_delete': 'passed',
+                           'native_axisflow_callback_count': 'not exposed; not asserted'})
+
+
+def locate_live(document):
+    session = L.begin(document, lambda obj: None,
+                      lambda objects: require(False, 'Locate continuation must not run in G1'))
+    require(session.callback_fn is not None and session.filter is not None
+            and session.observer is not None and session.graph_held and session.marker is not None
+            and session.timer.isActive() and session.panel_shown, 'Locate resources not acquired')
+    require(session.widget is not None and session.graph.findChild(session.marker) >= 0,
+            'Locate native widget/marker missing')
+    require(session.view.getNavigationType().endswith('CADNavigationStyle'), 'Locate is not CAD')
+    owns(document, session.panel.form, 'Locate owns original task')
+    return session
+
+
+def locate_closed(session, graph=None, marker=None):
+    require(session.closed and not session.timer.isActive(), 'Locate still running')
+    require(session.callback is None and session.callback_fn is None and session.filter is None
+            and session.observer is None and session.marker is None and not session.graph_held
+            and session.widget is None and not session.panel_shown, 'Locate resources survived stop')
+    if graph is not None:
+        require(graph.findChild(marker) == -1, 'Locate marker still in living scenegraph')
+    require(L.active_session() is None, 'Locate current pointer survived teardown')
+
+
+def task_locate_scope():
+    a, b = documents('Locate')
+    old = locate_live(a)
+    old_form = old.panel.form
+    graph, marker, view = old.graph, old.marker, old.view
+    popup = old.popup_enabled
+    sentinel = foreign(b) if arguments(b) else None
+    activate(b)
+    settle()
+    locate_closed(old, graph, marker)
+    require(bool(view.isPopupMenuEnabled()) == popup, 'Locate popup state not restored')
+    if sentinel is None:
+        sentinel = foreign(b)
+    old.stop()
+    require(not U._close_task_dialog(old_form, old.dialog_scope),
+            'Stale Locate form closed a foreign task')
+    owns(b, sentinel.form, 'foreign survives repeated Locate stop')
+    delete(a)
+    owns(b, sentinel.form, 'foreign survives deletion of Locate A')
+    close_dialog(b)
+    fresh = locate_live(b)
+    delete(b)
+    locate_closed(fresh)
+    old.stop()
+    require(not AF.isActive(), 'Standalone Locate unexpectedly activated AxisFlow')
+
+
+def attributes_live(document):
+    require(App.ActiveDocument is document, 'Attributes target is not active')
+    task = C.ChangeAttributesTask(document, [])
+    kept.append(task)
+    task.show()
+    require(C.active_session() is task and not task.closed, 'Attributes owner missing')
+    owns(document, task.form, 'Attributes owns original task')
+    return task
+
+
+def attributes_closed(task):
+    require(task.closed and task.locator is None and C.active_session() is not task,
+            'Attributes owner/locator survived teardown')
+
+
+def task_attributes_scope():
+    a, b = documents('Attributes')
+    old = attributes_live(a)
+    old_form = old.form
+    sentinel = foreign(b) if arguments(b) else None
+    activate(b)
+    settle()
+    attributes_closed(old)
+    if sentinel is None:
+        sentinel = foreign(b)
+    old.cancel()
+    old.reject()
+    require(not U._close_task_dialog(old_form, old.dialog_scope),
+            'Stale Attributes form closed a foreign task')
+    owns(b, sentinel.form, 'foreign survives old Attributes cancel/reject')
+    delete(a)
+    owns(b, sentinel.form, 'foreign survives deletion of Attributes A')
+    close_dialog(b)
+    fresh = attributes_live(b)
+    fresh_form = fresh.form
+    Gui.Control.closeDialog(*arguments(b))  # actual native QWidget destruction
+    settle()
+    attributes_closed(fresh)
+    require(not isValid(fresh_form), 'Native close did not destroy the Attributes form')
+    rejected = attributes_live(b)
+    native_task = Gui.Control.activeTaskDialog(*arguments(b))
+    native_task.reject()  # native Close-button click; no QtTest or OS input
+    settle()
+    attributes_closed(rejected)
+    require(not Gui.Control.activeDialog(*arguments(b)), 'Native reject left a task')
+    deleted = attributes_live(b)
+    delete(b)
+    attributes_closed(deleted)
+    require(C.active_session() is None and not AF.isActive(), 'Attributes left an input owner')
+
+
+def task_attributes_delayed_cancel():
+    a, b = documents('Delayed')
+    old = attributes_live(a)
+    activate(b)  # actual observer queues old.cancel with QTimer.singleShot(0)
+    # Do not settle before installing the new owner. Legacy has one global task.
+    if spec['freecad_version'][:2] == ['1', '1']:
+        Gui.Control.closeDialog()
+    fresh = attributes_live(b)
+    current_detail.append({'checkpoint': 'new owner before queued cancellation',
+                           'old_closed': old.closed, 'new_closed': fresh.closed})
+    settle()
+    attributes_closed(old)
+    require(C.active_session() is fresh and not fresh.closed, 'Queued old cancel reset the new owner')
+    owns(b, fresh.form, 'new owner survives queued old cancel')
+    old.cancel()
+    old.reject()
+    owns(b, fresh.form, 'new owner survives repeated stale cancel/reject')
+    require(C.active_session() is fresh, 'Repeated stale teardown reset the new owner')
+    delete(a)
+    owns(b, fresh.form, 'new owner survives deletion of old A')
+    fresh.cancel()
+    settle()
+    attributes_closed(fresh)
+    require(C.active_session() is None and not Gui.Control.activeDialog(*arguments(b)),
+            'New owner did not close its own task')
+    require(not AF.isActive(), 'Attributes unexpectedly activated AxisFlow')
+
+
+def identity():
+    global U, L, C, AF
+    require(spec['batch'] == 'G1' and spec['cases'] == list(CASES), 'Wrong explicit G1 selection')
+    require(spec['macro_sha256'] == sha(__file__), 'Probe bytes differ from pinned spec')
+    process = json.loads((run/'PROCESS.json').read_text(encoding='utf-8-sig'))
+    require(process['pid'] == os.getpid(), 'Probe reached another FreeCAD process')
+    version = list(App.Version())
+    require(version[:3] == spec['freecad_version'] and version[7] == spec['freecad_commit'],
+            'Wrong FreeCAD identity')
+    require(list(sys.version_info[:2]) == spec['python_version'] and QtCore.qVersion() == spec['qt_version'],
+            'Wrong Python/Qt identity')
+    require(Path(App.getUserAppDataDir()).resolve() == (run/'profile/data').resolve(), 'Profile isolation failed')
+    require(not App.listDocuments(), 'Fresh process unexpectedly contains documents')
+    import AxisFlow
+    from unistation import gui, locate, change_attributes_gui
+    AF, U, L, C = AxisFlow, gui, locate, change_attributes_gui
+    data = run/'profile/data/Mod'
+    require(Path(AF.__file__).resolve() == (data/'AxisFlow/AxisFlow.pyd').resolve(), 'Wrong AxisFlow path')
+    require(Path(U.__file__).resolve() == (data/'UniStation/unistation/gui.py').resolve(), 'Wrong UniStation path')
+    require(sha(AF.__file__) == spec['axisflow_sha256'], 'Wrong AxisFlow binary')
+    for relative, expected in spec['installed_hashes'].items():
+        require(sha(data/relative) == expected, 'Changed installed payload: '+relative)
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel.GetModuleHandleW.restype = wintypes.HMODULE
+    kernel.GetModuleFileNameW.argtypes = [wintypes.HMODULE, wintypes.LPWSTR, wintypes.DWORD]
+    kernel.GetModuleFileNameW.restype = wintypes.DWORD
+    native = {}
+    for name, expected in spec['native_sha256'].items():
+        handle = kernel.GetModuleHandleW(name)
+        buffer = ctypes.create_unicode_buffer(32768)
+        require(handle and kernel.GetModuleFileNameW(handle, buffer, len(buffer)), 'Missing native DLL: '+name)
+        path = Path(buffer.value).resolve()
+        require(path.is_relative_to(Path(spec['runtime_root']).resolve()) and sha(path) == expected,
+                'Mixed or changed native DLL: '+name)
+        native[name] = path.as_posix()
+    foreign_python = 'python313.dll' if spec['python_dll'] == 'python311.dll' else 'python311.dll'
+    require(not kernel.GetModuleHandleW(foreign_python), 'Foreign Python minor is loaded')
+    report['native_modules'] = native
+    report['user_data'] = App.getUserAppDataDir()
+    Gui.activateWorkbench('UniStationWorkbench')
+    require(Gui.activeWorkbench().name() == 'UniStationWorkbench' and not AF.isActive(),
+            'Workbench/input not idle at G1 entry')
+
+
+def cleanup():
+    errors = []
+    if U is not None:
+        try:
+            U.cancel()
+        except Exception:
+            errors.append(traceback.format_exc())
+    for name in reversed(owned_documents):
+        if name not in App.listDocuments():
+            continue
+        try:
+            doc = App.getDocument(name)
+            if Gui.Control.activeDialog(*arguments(doc)):
+                Gui.Control.closeDialog(*arguments(doc))
+            App.closeDocument(name)
+        except Exception:
+            errors.append(traceback.format_exc())
+    settle(100)
+    return errors
+
+
+def execute():
+    global current_detail
+    owned_process = False
+    try:
+        process = json.loads((run/'PROCESS.json').read_text(encoding='utf-8-sig'))
+        require(process['pid'] == os.getpid(), 'Not the launcher-owned process')
+        owned_process = True
+        identity()
+        for case in CASES:
+            current_detail = []
+            entry = {'name': case, 'status': 'running', 'checkpoints': current_detail}
+            report['cases'].append(entry)
+            save()
+            try:
+                globals()[case]()
+                entry['status'] = 'passed'
+            except Exception:
+                entry['status'] = 'failed'
+                entry['error'] = traceback.format_exc()
+                entry['documents_before_cleanup'] = list(App.listDocuments())
+                save()  # preserve primary failure before cleanup
+            errors = cleanup()
+            entry['cleanup_errors'] = errors
+            if errors:
+                entry['status'] = 'failed'
+            save()
+            if entry['status'] != 'passed':
+                break
+        executed = [entry['name'] for entry in report['cases']]
+        report['blocked'] = [case for case in CASES if case not in executed]
+        report['status'] = 'passed' if len(executed) == 4 and all(
+            entry['status'] == 'passed' for entry in report['cases']) else 'failed'
+        require(not App.listDocuments(), 'Documents remain after cleanup')
+        require(not AF.isActive() and U.active_input() is None, 'Input owner remains after G1')
+        for relative, expected in spec['installed_hashes'].items():
+            require(sha(run/'profile/data/Mod'/relative) == expected, 'Payload mutated during G1: '+relative)
+        report['payload_files_unchanged'] = len(spec['installed_hashes'])
+    except Exception:
+        report['status'] = 'failed'
+        report['error'] = traceback.format_exc()
+        save()
+        if owned_process:
+            report['final_cleanup_errors'] = cleanup()
+    finally:
+        report['executed'] = len(report['cases'])
+        report['passed'] = sum(entry['status'] == 'passed' for entry in report['cases'])
+        report['blocked'] = [case for case in CASES if case not in
+                             [entry['name'] for entry in report['cases']]]
+        report['documents_after_cleanup'] = list(App.listDocuments())
+        save()
+        if owned_process:
+            QtCore.QTimer.singleShot(0, Gui.getMainWindow().close)
+
+
+save()
+QtCore.QTimer.singleShot(2000, execute)

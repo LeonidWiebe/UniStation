@@ -3,6 +3,24 @@
 Updated 13 December 2026. Static inspection, automated execution and manual
 acceptance are recorded separately.
 
+## Dual-runtime native probes
+
+G0 passed on source commit `d5f5c5d`, first with FreeCAD 1.1.4 / Python 3.11.14 /
+Qt 6.8.3, then FreeCAD 26.3.0 / Python 3.13.18 / Qt 6.11.3. Both isolated
+processes exited with code 0. Module discovery, Draft to UniStation activation,
+profile paths and eight pinned native DLLs per target were checked. This was
+a loading gate; geometry, Task Dialog lifecycle and user input were not tested.
+AxisFlow binaries and project sources were unchanged.
+
+[`tests/task_dialog_lifecycle.FCMacro`](../tests/task_dialog_lifecycle.FCMacro)
+is the separate G1 probe under preparation, not an accepted native result.
+Its explicit four-case selection covers Geometry, standalone Locate, Change
+Attributes and delayed cancellation after owner replacement. It uses real
+documents, native task content and QWidget pointers, without QtTest or OS input.
+Each target needs a fresh pinned payload/profile and explicit GUI agreement.
+It does not belong to the `axisflow-core` filter and does not enumerate native
+AxisFlow callbacks. Syntax review alone does not establish runtime success.
+
 ## Document Task Dialog guards
 
 The first 13 tests in `tests/test_task_dialogs.py` passed with system Python

@@ -129,6 +129,7 @@
     "tests/plot_pdf.FCMacro",
     "tests/qt_input.FCMacro",
     "tests/runtime_metadata.py",
+    "tests/task_dialog_lifecycle.FCMacro",
     "tests/test_acceptance.py",
     "tests/test_arc.py",
     "tests/test_circle.py",
