@@ -82,7 +82,14 @@ history. The first edits launcher rejected intentional refusal tracebacks.
 Later live runs crashed with 0xC0000374 during Move and, with tracing,
 during Copy after cancellation from a move callback. The native cause
 remains unknown. The updated binaries passed the recorded G3a scenarios.
-G3b, G4 and full regression remain pending.
+G3b passes all 14 recovery checks on 1.1.4 with the same AxisFlow lifecycle
+backport. On 26.3.0 revision 20261203 with AxisFlow 0.3.1, the first nine
+checks passed, including saving and reopening FCStd and restoring the
+stored appearance. The tenth stopped during setup: writing UndoMode=0
+left Undo enabled. Four checks were blocked. Both processes exited with
+code 0 and clean teardown. The 26.3 result retains its failed status,
+and the remaining applicable cases require an always-on Undo fixture.
+G4 and full regression remain pending.
 
 ## Document Task Dialog guards
 
