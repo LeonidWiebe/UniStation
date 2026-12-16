@@ -87,8 +87,13 @@ backport. On 26.3.0 revision 20261203 with AxisFlow 0.3.1, the first nine
 checks passed, including saving and reopening FCStd and restoring the
 stored appearance. The tenth stopped during setup: writing UndoMode=0
 left Undo enabled. Four checks were blocked. Both processes exited with
-code 0 and clean teardown. The 26.3 result retains its failed status,
-and the remaining applicable cases require an always-on Undo fixture.
+code 0 and clean teardown. The original 26.3 result retains its failed
+status. A separate 26.3 run confirmed that Undo stays enabled and passed
+the four remaining applicable scenarios: preserving an intervening edit,
+skipping an open transaction, preserving a clean Draft document, and
+rolling back a failed write with Undo enabled. Across both 26.3 runs,
+13 distinct applicable checks passed. The disabled-Undo check and the
+disabled-Undo rollback variant were inapplicable on that version.
 G4 and full regression remain pending.
 
 ## Document Task Dialog guards
