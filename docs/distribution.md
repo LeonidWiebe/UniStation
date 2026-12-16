@@ -7,7 +7,7 @@
 | Item | Identity and contents | Recorded verification |
 | --- | --- | --- |
 | Functional baseline | `940a323` includes native Draft Layer and FIX-002/003. | Targeted source checks, including 27 Wire Python tests and four distinct Qt cases across the first run and its one-case retest. |
-| Windows integration | Main `d5f5c5d` and G3a driver commit `588785e` share 63 workbench source files. | G3a stopped during Move on 1.1.4. G3a on 26.3.0 revision 20261203 has yet to run. [Testing](testing.md). |
+| Windows integration | Main `d5f5c5d` and G3a driver commit `588785e` share 63 workbench source files. | G3a passed on 1.1.4 with the AxisFlow theme_01 lifecycle backport and on 26.3.0 revision 20261203 with AxisFlow 0.3.1. [Testing](testing.md). |
 | Published installer | `v0.1.0-alpha.12`, release/tag commit `99a53bc`; 59 UniStation runtime source files. | Installation, shortcut launch, Line and Wire manual smoke passed on 2 December in the recorded scope. |
 | Local installer | `0.1.0-alpha.13`, built on 8 December from an accepted working-tree snapshot; 62 runtime source files. Includes Draft Layer and startup/rollback fixes, predates FIX-002/003. | Installer manual check passed on 8 December in the recorded scope; not a full regression. |
 

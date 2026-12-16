@@ -1,4 +1,4 @@
-# Current status — 13 December 2026
+# Current status — 16 December 2026
 
 The FIX-003 baseline is 940a323. Main at d5f5c5d includes the document
 task dialog changes. The G3a test driver at 588785e uses the same workbench
@@ -18,11 +18,12 @@ Global Freeze, Lock in supported UniStation operations, Plot, Change Attributes,
 256-color Edit Palette with JSON Load/Save, and direct planar XY PDF output.
 Five toolbars, English/Russian UI, shared Draft/AxisFlow snaps and live attributes.
 
-Windows x64 checks G0–G2 covered FreeCAD 1.1.4 and 26.3.0 revision 20261203
-with their respective AxisFlow builds. In G3a, seven distinct checks were
-accepted on 1.1.4. FreeCAD subsequently crashed after an incoming link was
-added during Move. The cause remains open. A traced run reached Copy and crashed after cancellation from the move
-callback. All G3a checks on 26.3 remain unverified. See [test results](testing.md).
+Windows x64 checks G0–G2 covered FreeCAD 1.1.4 and 26.3.0 revision 20261203.
+G3a passed on both versions with the AxisFlow theme_01 lifecycle backport
+and AxisFlow 0.3.1 respectively. This includes groups, edits and the earlier
+accepted live runs on those binaries. The cause of the earlier 1.1.4 crash
+with the original AxisFlow remains open. See [test results](testing.md).
+
 The historical Circle incident is tracked separately.
 
 Earlier product functionality was

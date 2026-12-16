@@ -1,6 +1,6 @@
 # Testing status — accepted working sources
 
-Updated 13 December 2026. Static inspection, automated execution and manual
+Updated 16 December 2026. Static inspection, automated execution and manual
 acceptance are recorded separately.
 
 ## Dual-runtime native probes
@@ -60,36 +60,29 @@ all 63 product runtime files were unchanged. Deferred key-in remained excluded.
 No unit, Linux, installer or manual acceptance run was performed in G2.
 These are targeted native results, not full regression or complete 26.3 support.
 
-G3a has run partially at source 588785e in FreeCAD 1.1.4: the groups process
-passed 5/5 and the edits process returned 3/3 passed, both with exit 0 and clean
-identity/cleanup. Its raw launcher failure is retained: nine intentional
-relationship refusals emitted RuntimeError tracebacks that the broad log filter
-rejected. All nine were reviewed against the expected stack, source hashes and
-negative-selection cases; those case results were accepted separately.
-Seven distinct checks have passed in 1.1.4, with environment checked twice.
-The subsequent isolated live process in 1.1.4 crashed with exit 0xC0000374
-after adding an incoming dependency during Move. No RESULT was written;
-Copy and final cleanup were not reached. All three 26.3 processes remain unrun.
+G3a passed its targeted FIX-002 checks on FreeCAD 1.1.4 and 26.3.0
+revision 20261203 at driver and workbench baseline 588785e. The 1.1.4
+profile used the AxisFlow theme_01 lifecycle backport (cp311, f3929710).
+The 26.3 profile used AxisFlow 0.3.1 (cp313, 26bf655a).
+The groups and edits runs passed 5/5 and 3/3 on each target, with exit
+0, matching module and DLL identities and clean teardown. Each edits
+run recorded nine expected relationship refusals reviewed against the
+pinned stack and sources. Earlier separate live runs on the same binaries
+passed both environment and LateLink checks. Together the results cover
+eight distinct checks per target.
 
-The seven FIX-002 scenario bodies cover membership, Move, Copy, locked-layer
-rules, editing, relationship refusals and a new incoming dependency during input.
-Three isolated process groups per runtime avoid repeating the older aggregate
-setup: four scenarios, two scenarios, and the live case, each with its own
-environment check. The gated macro uses an installed Mod and dedicated native
-identity gate, closes only owned documents and uses no sys.exit in this mode.
-The edit scenario injects Locate candidates into the real controller; native
-mouse hit testing and manual interaction remain outside this check.
+The cases cover membership, Move, Copy, locked-layer rules, editing,
+relationship refusals and a new incoming dependency during input. Each
+group ran in a separate process with its own environment check. The edit
+scenario injects Locate candidates into the real controller. Native mouse
+hit testing and manual interaction remain outside its scope.
 
-G3a is blocked pending diagnosis of that native crash; its cause and failing
-module are not established. The prior accepted groups are retained without
-repeat. In a separate traced 1.1.4 run, the timer cancelled Move and the
-document checks passed. During Copy the move callback detected the new link
-and synchronously cancelled input. Python recorded returns from endSession's
-caller, backend cleanup and the move callback. The process then reported an
-access violation and exited with 0xC0000374 while processing events. No final
-result was written. Tracing affects timing. The native cause remains unknown.
-No automatic 26.3 continuation is planned. Full G3a, G3b/G4 and full regression
-remain pending.
+The earlier 1.1.4 runs with the original AxisFlow remain in the test
+history. The first edits launcher rejected intentional refusal tracebacks.
+Later live runs crashed with 0xC0000374 during Move and, with tracing,
+during Copy after cancellation from a move callback. The native cause
+remains unknown. The updated binaries passed the recorded G3a scenarios.
+G3b, G4 and full regression remain pending.
 
 ## Document Task Dialog guards
 
