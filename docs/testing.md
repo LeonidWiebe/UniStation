@@ -272,4 +272,4 @@ isolated profiles. Alpha.14 remains unchanged; alpha.15 contains the stabilizati
   `set_active_level` failure restores existing settings in both Undo modes.
 - These are targeted hidden-GUI runs, not a complete regression or an ABI
   guarantee. The profile and command records are under
-  `C:/projects/ustation/tmp/test-runs/STABILIZATION-001-gui-*`.
+  `C:/projects/ustatic/test-output/NORMALIZATION-2026-12-18/tmp-test-runs/STABILIZATION-001-gui-*`.
