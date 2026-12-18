@@ -174,7 +174,7 @@ scope; individual steps and the environment were not listed. Full regression
 and every installed-feature scenario are not claimed. This documentation
 update did not repeat those runs.
 [Acceptance](#local-checkout-after-alpha12).
-Alpha.12 remains an earlier published release. Alpha.14's two Windows setups
+Alpha.12 remains an earlier published release. Alpha.15's two Windows setups
 and their recorded G4 scope are in [distribution](distribution.md). This page
 does not turn that record into a new smoke or a full regression. G3b on 26.3
 still cannot treat Undo as disabled: writing UndoMode=0 left Undo enabled.
@@ -241,7 +241,7 @@ Documentation/storage maintenance does not repeat either set of product tests.
 ## Stabilization verification — 18 December 2026
 
 The stabilization changes were checked after the first review on clean
-isolated profiles. The alpha.14 release remains unchanged.
+isolated profiles. Alpha.14 remains unchanged; alpha.15 contains the stabilization changes.
 
 - `axisflow-core` on system Python 3.11.13: **119/119 OK**.
 - FreeCAD 1.1.4 hidden GUI, current checkout: `palette_editor` **6/6**,

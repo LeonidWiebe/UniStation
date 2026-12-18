@@ -1,5 +1,30 @@
 # Distribution
 
+
+## Alpha.15 published release — 18 December 2026
+
+`v0.1.0-alpha.15` was built from the clean commit
+`8f6eb43b412e32b0e8abe889321778e3dc1d7c23`. It includes the accepted
+attribute/palette write rollback and Draft appearance recovery stabilization.
+Alpha.14, its tag and its assets remain unchanged.
+
+| Asset | SHA-256 | Size |
+| --- | --- | --- |
+| [Windows setup for FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.15/UniStation-0.1.0-alpha.15-win64-fc1.1-setup.exe) | `82053a7b1c3ff07fb4c2a83de9ea332c7232e0589b44fb4823d3223f339dfb7f` | 3 747 205 |
+| [Windows setup for FreeCAD 26.3.0 rev 20261203](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.15/UniStation-0.1.0-alpha.15-win64-fc26.3-setup.exe) | `b1ef694aade72c579aaa01ed9a387b0d1268d3669d6c752b0bb9875ed5539a81` | 3 896 023 |
+| [Source ZIP](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.15/UniStation-0.1.0-alpha.15-source.zip) | `604992a1dc96e3865e770305613a3f35d9d7fa33796e25cbe2c359445e83a0f5` | 558 350 |
+
+The release also carries each target's BUILD-MANIFEST.json, `.exe.sha256` and
+SHA256SUMS.txt. Both targets keep their separately pinned AxisFlow builds and
+installation identities. Verification for this release: axisflow-core 119/119;
+FreeCAD 1.1.4 hidden GUI palette_editor 6/6, levels_ui 7/7,
+change_attributes 14/14, layer_recovery 24/24; FreeCAD 26.3 targeted Keep RGB
+passed and adapted layer_recovery passed 19/19 applicable cases. The 1.1
+installer upgraded a local alpha.14 install; 26.3 installed beside it and was
+removed without changing the 1.1 state, shortcut or files. Installer EXEs are
+unsigned; an installed-shortcut GUI launch and forced-failure recovery were
+not rerun for this release. [Release notes](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.15).
+
 ## Alpha.14 published release — 18 December 2026
 
 `v0.1.0-alpha.14` was built from the clean main/tag commit
