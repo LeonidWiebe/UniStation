@@ -35,6 +35,13 @@ expect them. Moving those requires checking the launcher/restore bindings;
 do not treat a live profile as a disposable SDK copy. Completed isolated run
 directories, including their captured profiles, are archived as run evidence.
 
+Store reusable test runtimes and pristine configuration snapshots with the
+other external inputs. Prepare each run in a separate writable profile with
+its own logs and documents. When relocating an input, verify its SHA-256 and
+update the active manifest and launcher paths. Preserve the paths recorded
+in archived runs. Use a static preflight to verify the new bindings before a
+runtime check.
+
 Retired development trees and publication clones are external archives too.
 Preserve their uncommitted changes, index, refs and complete file snapshots
 before removing them from the workspace. Keep linked Git worktrees together;

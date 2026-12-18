@@ -1,24 +1,21 @@
 # UniStation
 
-## Рабочие исправления после alpha.13
+## Windows-пререлиз alpha.14 — 18 декабря 2026
 
-Wire позволяет замкнуть контур дугой при двух вершинах. Прямое замыкание
-по-прежнему требует три вершины.
-[Целевые проверки](docs/testing.md#fix-003-two-vertex-arc-closure).
+Опубликованы два установщика Windows x64: для FreeCAD 1.1.1–1.1.4 и для
+FreeCAD 26.3.0 ревизии 20261203. Они используют одни исходники UniStation и
+отдельно закреплённые сборки AxisFlow. Исходники alpha.14 включают native
+Draft Layer, FIX-002/003, исправления G4 для закрытия документов и приведённый
+в порядок каталог unit-тестов. Прежние alpha.12 и локальный alpha.13 не изменены.
 
-FIX-002 допускает поддерживаемые объекты в обычных группах, включая
-совместное членство в Draft Layer. Change Attributes показывает RGB слоя
-без индекса палитры. Эти правки рабочего кода не входят в прежний EXE alpha.13.
-[Целевая приёмка](docs/testing.md).
+**[Скачать alpha.14 для FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-win64-fc1.1-setup.exe)** ·
+**[Скачать alpha.14 для FreeCAD 26.3.0](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-win64-fc26.3-setup.exe)** ·
+[Описание выпуска](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.14).
 
-## Локальный кандидат alpha.13 — 8 декабря 2026
-
-Сборка включает native Draft Layer, настройку возврата оформления,
-очистку при ошибке запуска команды и откат при отключённом Undo.
-[Описание кандидата](docs/release-v0.1.0-alpha.13.md) ·
-[Работа со слоями](docs/layers-draft.md) · [Сценарий проверки](packaging/installer/USER-CHECK.md).
-Ручная проверка установщика пройдена 8 декабря в зафиксированном объёме;
-полная регрессия не заявлена. Опубликованным выпуском остаётся alpha.12.
+G4 прошёл все шесть сценариев реального ввода в Windows для FreeCAD 1.1.4 и
+26.3.0 в зафиксированном целевом объёме. Allowlist unit-тестов — 107/107,
+упаковочные проверки — 24/24. Это целевые результаты, а не полная регрессия
+всех сборок FreeCAD или произвольных сочетаний ABI. [Проверки](docs/testing.md).
 
 [Различия рабочих исходников и готовых установщиков](docs/distribution.md).
 
@@ -29,13 +26,10 @@ FIX-002 допускает поддерживаемые объекты в обы
 и AutoCAD. Пока это экспериментальный верстак FreeCAD; в дальнейшем возможен
 форк FreeCAD. Точный ввод обеспечивает AxisFlow — аналог AccuDraw.
 
-**[Скачать Windows-инсталлятор v0.1.0-alpha.12](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.12/UniStation-0.1.0-alpha.12-win64-setup.exe)** ·
-[Описание выпуска](docs/release-v0.1.0-alpha.12.md).
-
 Выберите UniStation/AxisFlow, FreeCAD, документацию/ярлыки и родительский Mod.
-По умолчанию `%APPDATA%\FreeCAD\v1-1\Mod`. FreeCAD устанавливается отдельно.
-Ярлык **UniStation - FreeCAD** открывает его с активным верстаком.
-[Инструкция](docs/installer.md).
+FreeCAD устанавливается отдельно. По умолчанию `%APPDATA%\FreeCAD\v1-1\Mod`
+для 1.1 и `%APPDATA%\FreeCAD\v26-3\Mod` для 26.3. Ярлык открывает FreeCAD с
+активным верстаком. [Инструкция](docs/installer.md).
 
 ## Возможности
 

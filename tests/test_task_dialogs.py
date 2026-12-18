@@ -249,10 +249,16 @@ class TaskDialogTests(unittest.TestCase):
                               '_report_cleanup_error': f.errors.append}
                         if owner == 'geometry':
                             obj.timer = None
-                            obj._observing = obj._node_attached = obj._graph_held = False
+                            obj.close_save_filter = mock.Mock()
+                            close_save_filter = obj.close_save_filter
+                            obj._node_attached = obj._graph_held = obj._in_delete_notification = False
+                            obj._observing = True
+                            f.gui.removeDocumentObserver = mock.Mock()
                             ns['_session'] = SimpleNamespace(backend=obj)
-                            load_functions('gui.py', ['close', '_cleanup_step'], ns, 'Backend')
+                            load_functions('gui.py', ['close', '_cleanup_step', '_remove_document_observer'],
+                                           ns, 'Backend')
                             obj._cleanup_step = MethodType(ns['_cleanup_step'], obj)
+                            obj._remove_document_observer = MethodType(ns['_remove_document_observer'], obj)
                             action = MethodType(ns['close'], obj)
                         elif owner == 'locate':
                             ns['_current'] = obj
@@ -273,12 +279,148 @@ class TaskDialogTests(unittest.TestCase):
                             action = MethodType(ns['cancel'], obj)
                         action()
                         action()
+                        if owner == 'geometry':
+                            f.gui.removeDocumentObserver.assert_called_once_with(obj)
+                            close_save_filter.stop.assert_called_once_with()
                     self.assertTrue(obj.closed)
                     self.assertNotIn(key, f.control.tasks)
                     self.assertEqual(sum(name == 'close' for name, _ in f.control.calls), 1)
                     if f.scope.scoped:
                         self.assertIs(f.control.tasks['B'], foreign)
                     self.assertEqual(f.errors, [])
+
+    def test_geometry_observer_detaches_after_document_callback(self):
+        events, pending, errors = [], [], []
+        document, node = object(), object()
+        notification = SimpleNamespace(Document=document)
+        obj = SimpleNamespace(
+            doc=document, closed=False, _observing=True, _in_delete_notification=False,
+            _node_attached=True, _graph_held=True, node=node, panel=None, dialog_scope=None,
+            close_save_filter=None,
+            timer=SimpleNamespace(stop=lambda: events.append('stop timer')),
+            graph=SimpleNamespace(removeChild=lambda child: events.append(('remove preview', child)),
+                                  unref=lambda: events.append('unref graph')),
+        )
+        session = SimpleNamespace(backend=obj)
+
+        def cancel():
+            events.append('cancel input')
+            obj.close()
+
+        def close_task(*args):
+            events.append('close task')
+            self.assertEqual(pending, [])
+            obj.slotDeletedDocument(notification)
+
+        ns = {
+            'Gui': SimpleNamespace(removeDocumentObserver=lambda observer: events.append(('remove', observer))),
+            'QtCore': SimpleNamespace(QTimer=SimpleNamespace(singleShot=lambda _, cb: pending.append(cb))),
+            '_session': session, '_report_cleanup_error': errors.append,
+            'cancel': cancel, '_close_task_dialog': close_task,
+        }
+        methods = ['slotDeletedDocument', 'close', '_cleanup_step', '_remove_document_observer']
+        load_functions('gui.py', methods, ns, 'Backend')
+        for name in methods:
+            setattr(obj, name, MethodType(ns[name], obj))
+
+        obj.slotDeletedDocument(SimpleNamespace(Document=object()))
+        self.assertEqual(events, [])
+        obj.slotDeletedDocument(notification)
+        obj.slotDeletedDocument(notification)
+        self.assertEqual(events, ['cancel input', 'stop timer', ('remove preview', node), 'unref graph', 'close task'])
+        self.assertTrue(obj.closed and obj._observing)
+        self.assertIsNone(ns['_session'])
+        self.assertEqual(len(pending), 1)
+
+        ns['_session'] = new_session = object()
+        pending[0]()
+        self.assertEqual(events[-1], ('remove', obj))
+        self.assertFalse(obj._observing)
+        self.assertIs(ns['_session'], new_session)
+        self.assertEqual(errors, [])
+
+    def test_close_confirmation_save_cancels_only_its_live_geometry_session(self):
+        class MessageBox:
+            StandardButton = SimpleNamespace(Save=SimpleNamespace(value=2048))
+
+            def __init__(self, parent, name='confirmSave'):
+                self.parent = parent
+                self.name = name
+                self.finished = mock.Mock()
+                self.destroyed = mock.Mock()
+
+            def parentWidget(self):
+                return self.parent
+
+            def objectName(self):
+                return self.name
+
+        tree = ast.parse((SOURCE / 'gui.py').read_text(encoding='utf-8-sig'))
+        watcher = next(node for node in tree.body
+                       if isinstance(node, ast.ClassDef) and node.name == '_CloseSaveFilter')
+        viewer, direct, show = object(), object(), object()
+        event = SimpleNamespace(type=lambda: show)
+        owner = SimpleNamespace(inherits=lambda name: name == 'Gui::View3DInventor',
+                                isAncestorOf=lambda widget: widget is viewer)
+        foreign = SimpleNamespace(inherits=owner.inherits, isAncestorOf=lambda widget: False)
+        app = mock.Mock()
+        errors = []
+        session = SimpleNamespace(cancel=mock.Mock(), backend=SimpleNamespace(
+            view=SimpleNamespace(graphicsView=lambda: viewer)))
+        ns = {
+            'QtCore': SimpleNamespace(QObject=object, Slot=lambda *args: lambda method: method,
+                                      QEvent=SimpleNamespace(Type=SimpleNamespace(Show=show)),
+                                      Qt=SimpleNamespace(ConnectionType=SimpleNamespace(DirectConnection=direct))),
+            'QtWidgets': SimpleNamespace(QApplication=SimpleNamespace(instance=lambda: app),
+                                         QMessageBox=MessageBox),
+            '_session': session, '_report_cleanup_error': errors.append,
+        }
+        exec(compile(ast.Module(body=[watcher], type_ignores=[]), 'gui.py', 'exec'), ns)
+        hook = ns['_CloseSaveFilter'](session)
+        app.installEventFilter.assert_called_once_with(hook)
+        for box in (MessageBox(foreign), MessageBox(owner, 'unrelatedSave'), MessageBox(None)):
+            self.assertFalse(hook.eventFilter(box, event))
+            box.finished.connect.assert_not_called()
+
+        box = MessageBox(owner)
+        self.assertFalse(hook.eventFilter(box, event))
+        self.assertFalse(hook.eventFilter(box, event))
+        box.finished.connect.assert_called_once_with(hook._finished, direct)
+        finish = box.finished.connect.call_args.args[0]
+        destroy = box.destroyed.connect.call_args.args[0]
+        finish(4194304)  # QMessageBox.Cancel
+        session.cancel.assert_not_called()
+        destroy()
+
+        next_box = MessageBox(owner)
+        self.assertFalse(hook.eventFilter(next_box, event))
+        next_finish = next_box.finished.connect.call_args.args[0]
+        ns['_session'] = new_session = SimpleNamespace(cancel=mock.Mock())
+        next_finish(MessageBox.StandardButton.Save.value)
+        session.cancel.assert_not_called()
+        new_session.cancel.assert_not_called()
+        next_box.destroyed.connect.call_args.args[0]()
+
+        ns['_session'] = session
+        final_box = MessageBox(owner)
+        self.assertFalse(hook.eventFilter(final_box, event))
+        final_finish = final_box.finished.connect.call_args.args[0]
+        final_finish(MessageBox.StandardButton.Save.value)
+        session.cancel.assert_called_once_with()
+        hook.stop()
+        app.removeEventFilter.assert_called_once_with(hook)
+        final_finish(MessageBox.StandardButton.Save.value)
+        session.cancel.assert_called_once_with()
+        self.assertEqual(errors, [])
+
+    def test_close_save_filter_supported_versions(self):
+        namespace = {}
+        load_functions('gui.py', ['_close_save_filter_supported'], namespace)
+        supported = namespace['_close_save_filter_supported']
+        for version in (('1', '1', '4', '20260928'), ('26', '3', '0', '20261203')):
+            self.assertTrue(supported(version), version)
+        for version in (('1', '1', '3'), ('1', '1', '5'), ('26', '2', '0'), (), None):
+            self.assertFalse(supported(version), version)
 
     def test_change_attributes_delayed_cancel_preserves_new_owner(self):
         for version in self.versions():

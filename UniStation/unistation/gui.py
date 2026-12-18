@@ -121,6 +121,56 @@ def restore_placements(document, snapshot):
         _report_cleanup_error(exc)
 
 
+class _CloseSaveFilter(QtCore.QObject):
+    """Finish the owning command before FreeCAD 1.1.4 saves on view close."""
+
+    def __init__(self, session):
+        super().__init__()
+        self._session = session
+        self._viewer = session.backend.view.graphicsView()
+        self._dialog = None
+        self._app = QtWidgets.QApplication.instance()
+        self._app.installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if (event.type() != QtCore.QEvent.Type.Show or self._dialog is not None
+                or not isinstance(watched, QtWidgets.QMessageBox)
+                or watched.objectName() != "confirmSave"):
+            return False
+        parent = watched.parentWidget()
+        try:
+            if (parent is None or not parent.inherits("Gui::View3DInventor")
+                    or not parent.isAncestorOf(self._viewer)):
+                return False
+        except RuntimeError:
+            # The original view may already be gone during another close.
+            return False
+        self._dialog = watched
+        watched.destroyed.connect(self._dialog_destroyed)
+        watched.finished.connect(self._finished, QtCore.Qt.ConnectionType.DirectConnection)
+        return False
+
+    @QtCore.Slot()
+    def _dialog_destroyed(self):
+        self._dialog = None
+
+    @QtCore.Slot(int)
+    def _finished(self, result):
+        session = self._session
+        if (result == QtWidgets.QMessageBox.StandardButton.Save.value
+                and session is not None and _session is session):
+            # QDialog::done emits finished before confirmSave returns to canClose.
+            try:
+                session.cancel()
+            except Exception as exc:
+                _report_cleanup_error(exc)
+
+    def stop(self):
+        self._session = None
+        self._dialog = None
+        self._app.removeEventFilter(self)
+
+
 class Backend:
     tolerance = 1e-7
 
@@ -134,6 +184,7 @@ class Backend:
         self.active_line_weight = active_line_weight
         self.panel = None
         self.dialog_scope = None
+        self.close_save_filter = None
         self.closed = False
         self.graph = None
         self.node = None
@@ -146,6 +197,7 @@ class Backend:
         self._graph_held = False
         self._node_attached = False
         self._observing = False
+        self._in_delete_notification = False
         try:
             self.dialog_scope = TaskDialogScope(App, Gui, self.doc)
             preview_rgb = (1.0, 0.65, 0.1)
@@ -201,10 +253,18 @@ class Backend:
             raise
 
     def slotDeletedDocument(self, document):
-        # Gui emits this before deleting the view and its Coin graph.
-        # A timer is too late for native input resources owned by that view.
-        if document.Document is self.doc:
+        if self.closed or self._in_delete_notification or document.Document is not self.doc:
+            return
+        self._in_delete_notification = True
+        try:
+            # Release the session and its view resources before Gui destroys the view.
             cancel()
+        finally:
+            self._in_delete_notification = False
+            if self.closed and self._observing:
+                # FreeCAD 1.1 deletes the native observer in removeDocumentObserver.
+                # Queue this after the rest of teardown, which may dispatch Qt events.
+                QtCore.QTimer.singleShot(0, self._remove_document_observer)
 
     def alive(self):
         try:
@@ -439,6 +499,10 @@ class Backend:
             return False
         return True
 
+    def _remove_document_observer(self):
+        if self._observing and self._cleanup_step(lambda: Gui.removeDocumentObserver(self)):
+            self._observing = False
+
     def close(self):
         global _session
         if self.closed:
@@ -447,9 +511,12 @@ class Backend:
         timer = getattr(self, "timer", None)
         if timer is not None:
             self._cleanup_step(timer.stop)
-        if getattr(self, "_observing", False):
-            if self._cleanup_step(lambda: Gui.removeDocumentObserver(self)):
-                self._observing = False
+        close_save_filter = self.close_save_filter
+        self.close_save_filter = None
+        if close_save_filter is not None:
+            self._cleanup_step(close_save_filter.stop)
+        if self._observing and not self._in_delete_notification:
+            self._remove_document_observer()
         if getattr(self, "_node_attached", False) and self.graph is not None:
             node = self.node
             if self._cleanup_step(lambda: self.graph.removeChild(node)):
@@ -622,6 +689,14 @@ def _release_failed_start(backend, session):
         _report_cleanup_error(exc)
 
 
+def _close_save_filter_supported(version):
+    try:
+        parts = tuple(int(part) for part in version[:3])
+        return parts == (1, 1, 4) or parts[:2] == (26, 3)
+    except (TypeError, ValueError):
+        return False
+
+
 def start(kind="line"):
     global _session
     if kind not in ("line", "wire", "circle", "arc", "move", "copy"):
@@ -680,6 +755,8 @@ def start(kind="line"):
         _session = session
         backend.panel = Panel(AxisFlow, session)
         backend.dialog_scope.show(backend.panel)
+        if _close_save_filter_supported(App.Version()):
+            backend.close_save_filter = _CloseSaveFilter(session)
         backend.timer.start()
         session.start()
     except Exception:

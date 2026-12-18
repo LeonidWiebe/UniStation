@@ -15,6 +15,9 @@ VIAddVersionKey "FileDescription" "Start FreeCAD with the UniStation workbench"
 VIAddVersionKey "LegalCopyright" "UniStation contributors; GPL-3.0-only"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
+!ifndef OWNER
+  !define OWNER "UniStation.WindowsInstaller"
+!endif
 Var ModRoot
 Var DataRoot
 Var FreeCADExe
@@ -27,7 +30,7 @@ Function .onInit
   ReadINIStr $0 "$EXEDIR\state.ini" "Install" "Owner"
   ReadINIStr $1 "$EXEDIR\state.ini" "Install" "Root"
   ReadINIStr $2 "$EXEDIR\state.ini" "Managed" "UniStation"
-  ${If} $0 != "UniStation.WindowsInstaller"
+  ${If} $0 != "${OWNER}"
   ${OrIf} $1 != $ModRoot
   ${OrIf} $2 != 1
     MessageBox MB_ICONSTOP "UniStation is not installed here. / UniStation здесь не установлен."

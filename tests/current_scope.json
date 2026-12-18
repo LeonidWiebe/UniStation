@@ -209,12 +209,14 @@
     "test_acceptance.AcceptanceTests",
     "test_arc.ArcTests",
     "test_circle.CircleTests",
+    "test_draft_layer_storage.DraftLayerStorageTests",
     "test_gui_diagnostics.SnapshotTests",
     "test_gui_diagnostics.ViewportTests",
     "test_gui_diagnostics.TraceTests",
     "test_gui_diagnostics.WriteTests",
     "test_gui_diagnostics.MacroBranchTests",
     "test_line.LineTests",
+    "test_task_dialogs.TaskDialogTests",
     "test_transform.TransformTests",
     "test_wire.WireTests",
     "test_wire.WireArcTests"
@@ -235,6 +237,18 @@
     {
       "class": "test_circle.CircleResultTests",
       "reason": "deferred_by_scope: класс смешивает submit_point и геометрию. Обычные callback-проверки Circle остаются в CircleTests."
+    },
+    {
+      "class": "test_installer_targets.ParserTests",
+      "reason": "deferred_by_scope: упаковочные проверки вне axisflow-core; запускаются отдельно из tests/test_installer_targets.py."
+    },
+    {
+      "class": "test_installer_targets.MacroTests",
+      "reason": "deferred_by_scope: упаковочные проверки вне axisflow-core; запускаются отдельно из tests/test_installer_targets.py."
+    },
+    {
+      "class": "test_installer_targets.RealInputTests",
+      "reason": "deferred_by_scope: упаковочные проверки вне axisflow-core и требуют заданных реальных входов; запускаются отдельно."
     }
   ]
 }

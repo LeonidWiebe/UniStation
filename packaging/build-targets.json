@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "kind": "build-targets",
-  "status": "preparation-only; runtime support and installer coexistence pending",
+  "status": "release candidate inputs pinned; Windows installer build enabled",
   "targets": {
     "windows-x64-fc11-py311": {
       "os": "windows",
@@ -18,32 +18,36 @@
         "metadata_maximum": "1.1.5"
       },
       "input": {
-        "package_sha256": "acadb97f1d35a00bcb6098262e80543ce37f3c53028ec5d9e33ae13a780ae57e",
-        "package_bytes": 5650054,
-        "payload_prefix": "Mod/AxisFlow/",
-        "payload_file_count": 34,
+        "package_sha256": "99bc74c65505fb48169aa50855775b6fd74bdd0daebdf3a6830c0251451336e8",
+        "package_bytes": 295417,
+        "payload_prefix": "AxisFlow/",
+        "payload_file_count": 32,
         "axisflow_version": "0.2.1",
-        "axisflow_build_id": "theme_01",
-        "module_sha256": "222678c61f86bb576160c8c939e394470abb2242449fc9d924ea44e9f580426e",
-        "source_commit": "7daa0ffd776eac559ed7468bec43911ec159adbb",
-        "source_archive_path": "sources/AxisFlow-source-7daa0ffd776eac559ed7468bec43911ec159adbb.zip",
-        "source_archive_sha256": "50e1fac197a5fdc226f295973a21b3883ed126593eb37d90f26ce5d8c502f1c6",
+        "axisflow_build_id": "theme_01-lifecycle",
+        "module_sha256": "f3929710ea803adda740acb99e5b29a7705fd020f8898d937497751f955d335b",
+        "source_commit": "c69b72882a05db094bffd1858a3d5fe0e1120a7d",
+        "source_archive_path": "sources/AxisFlow-source-c69b72882a05db094bffd1858a3d5fe0e1120a7d.zip",
+        "source_archive_sha256": "dead3e7dccc8e9c8a5432fe5c54053f33c781ed8b646103688c0a83453c299d3",
         "source_file_count": 100,
         "source_info_path": "SOURCE-INFO.md",
-        "source_info_sha256": "7e00c4e578b9cde6b6c2664512767af336b845a013f5ad74858cd3944108ff33",
+        "source_info_sha256": "47125848da0c890f783444c4ca65f934c735048aa03989e9f33c45a521ca622e",
         "license_sha256": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2",
-        "supplement_paths": []
+        "supplement_paths": [
+          "SOURCE-INFO.md",
+          "sources/AxisFlow-source-c69b72882a05db094bffd1858a3d5fe0e1120a7d.zip"
+        ]
       },
       "default_mod_directory": "%APPDATA%\\FreeCAD\\v1-1\\Mod",
       "profile_id": "v1-1",
       "artifact_suffix": "win64-fc1.1",
       "installer": {
-        "enabled": false,
-        "reason": "Target preparation only; steps 3-6 pending",
+        "enabled": true,
         "registry_key": "Software\\UniStation\\Setup",
         "uninstall_key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\UniStation",
         "owner": "UniStation.WindowsInstaller",
-        "shortcut_label": "UniStation - FreeCAD 1.1"
+        "shortcut_label": "UniStation - FreeCAD",
+        "start_menu_folder": "UniStation",
+        "display_prefix": "UniStation"
       }
     },
     "windows-x64-fc263-py313": {
@@ -61,35 +65,36 @@
         "metadata_maximum": "26.3.0.20261203"
       },
       "input": {
-        "package_sha256": "881355943f5641fddc9eb6a58320107e373a184c8dc79ba297043eab56fd7f43",
-        "package_bytes": 449666,
+        "package_sha256": "e64f89dd82cd9e2001d4ad70703588da78c3d3464183b6f4a42d31b99477577a",
+        "package_bytes": 457718,
         "payload_prefix": "AxisFlow/",
         "payload_file_count": 31,
-        "axisflow_version": "0.3.0",
-        "axisflow_build_id": "0.3.0-fc263",
-        "module_sha256": "68e260930dd3ef3f2d55f13cb0feaaa343694f5896ed0268d814580d9d603dc5",
-        "source_commit": "6655332d8921d21f8908eddfc721f62816e0b601",
-        "source_archive_path": "sources/AxisFlow-source-6655332d8921d21f8908eddfc721f62816e0b601.zip",
-        "source_archive_sha256": "4db3bc5e5737d895debf0814043c8da2eb0bbac1242b2b5358287125cc7150d0",
+        "axisflow_version": "0.3.1",
+        "axisflow_build_id": "0.3.1-fc263",
+        "module_sha256": "26bf655af0c58fc9769f9557d60f136e6aef95add9ea7c31af85b009bb0526e8",
+        "source_commit": "5b2df240f5a56c201752731e6bdf88892f288124",
+        "source_archive_path": "sources/AxisFlow-source-5b2df240f5a56c201752731e6bdf88892f288124.zip",
+        "source_archive_sha256": "e905097a22b8c7120b3c88111c9e34abcf4a4ced2e0047b75bf619c3372524cb",
         "source_file_count": 102,
         "source_info_path": "SOURCE-INFO.md",
-        "source_info_sha256": "d610556211b17593578cc632e3bf4453e1160549e76ab571e015d579758d4047",
+        "source_info_sha256": "9378a58271949a09dbb6c35df22281ebf902a0a704fa99fc75151c2f038fcfa7",
         "license_sha256": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2",
         "supplement_paths": [
           "SOURCE-INFO.md",
-          "sources/AxisFlow-source-6655332d8921d21f8908eddfc721f62816e0b601.zip"
+          "sources/AxisFlow-source-5b2df240f5a56c201752731e6bdf88892f288124.zip"
         ]
       },
       "default_mod_directory": "%APPDATA%\\FreeCAD\\v26-3\\Mod",
       "profile_id": "v26-3",
       "artifact_suffix": "win64-fc26.3",
       "installer": {
-        "enabled": false,
-        "reason": "Target preparation only; steps 3-6 pending",
+        "enabled": true,
         "registry_key": "Software\\UniStation\\Targets\\FC26.3\\Setup",
         "uninstall_key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\UniStation-FC26.3",
         "owner": "UniStation.WindowsInstaller.FC26.3",
-        "shortcut_label": "UniStation - FreeCAD 26.3"
+        "shortcut_label": "UniStation - FreeCAD 26.3",
+        "start_menu_folder": "UniStation 26.3",
+        "display_prefix": "UniStation 26.3"
       }
     }
   }

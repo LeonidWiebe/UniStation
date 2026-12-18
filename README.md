@@ -1,23 +1,22 @@
 # UniStation
 
-## Working fixes after alpha.13
+## Windows prerelease alpha.14 — 18 December 2026
 
-Wire can close a two-vertex line-and-arc contour. Straight closing still needs
-three vertices. [Targeted checks](docs/testing.md#fix-003-two-vertex-arc-closure).
+Two Windows x64 installers are published: one for FreeCAD 1.1.1–1.1.4 and one
+for FreeCAD 26.3.0 revision 20261203. They share the same UniStation sources
+and use separately pinned AxisFlow builds. The alpha.14 sources include native
+Draft layers, FIX-002/003, the G4 document-close fixes and the repaired unit
+test scope. Earlier alpha.12 and local alpha.13 installers remain unchanged.
 
-FIX-002 supports eligible objects inside ordinary groups, including Draft Layer
-membership. Native RGB layer colors are shown in Change Attributes. These
-working-source fixes are not in the existing alpha.13 installer.
-[Targeted acceptance](docs/testing.md).
+**[Download alpha.14 for FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-win64-fc1.1-setup.exe)** ·
+**[Download alpha.14 for FreeCAD 26.3.0](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-win64-fc26.3-setup.exe)** ·
+[Release notes](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.14).
 
-## Local candidate alpha.13 — 8 December 2026
-
-The accepted post-audit working sources are included in this local build:
-native Draft Layer membership, return appearance settings, startup failure
-cleanup and rollback with Undo disabled. [Candidate notes](docs/release-v0.1.0-alpha.13.md) ·
-[Layer workflow](docs/layers-draft.md) · [Check](packaging/installer/USER-CHECK.md).
-Alpha.13 installer manual testing passed on 8 December in the recorded scope;
-full regression is not claimed. Alpha.12 remains the published release.
+G4 passed all six real-input scenarios on Windows for FreeCAD 1.1.4 and
+26.3.0 in the recorded targeted scope. The unit allowlist passed 107/107 and
+packaging checks passed 24/24. These are targeted results, not a claim of
+complete regression across every FreeCAD build or arbitrary ABI combination.
+[Testing](docs/testing.md).
 
 [Working source and installer identities](docs/distribution.md).
 
@@ -27,13 +26,10 @@ I am building UniStation for my own work with the help of AI tools and sharing
 it with anyone interested. It is an experimental FreeCAD workbench for people
 used to MicroStation and AutoCAD. AxisFlow provides AccuDraw-like precision input.
 
-**[Download Windows installer v0.1.0-alpha.12](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.12/UniStation-0.1.0-alpha.12-win64-setup.exe)** ·
-[Release notes](docs/release-v0.1.0-alpha.12.md).
-
 Select UniStation/AxisFlow, FreeCAD, documentation/shortcuts and the parent Mod
-directory. Default: `%APPDATA%\FreeCAD\v1-1\Mod`. FreeCAD is installed
-separately. The **UniStation - FreeCAD** shortcut opens it with the workbench active.
-[Installer guide](docs/installer.md).
+directory. FreeCAD is installed separately. The default Mod directory is
+`%APPDATA%\FreeCAD\v1-1\Mod` for 1.1 and `%APPDATA%\FreeCAD\v26-3\Mod` for 26.3.
+The shortcut opens FreeCAD with the workbench active. [Installer guide](docs/installer.md).
 
 ## Available
 
@@ -53,9 +49,11 @@ UniStation, external layer libraries and TechDraw are deferred.
 
 ## Compatibility and checks
 
-Windows x64 / Python 3.11, FreeCAD 1.1.1–1.1.4. Earlier revisions were checked
-in 1.1.1 and 1.1.3; recent feature checks used 1.1.4. Full alpha.12 coverage of
-the range and arbitrary ABI combinations are not established.
+Windows x64. The 1.1 installer targets FreeCAD 1.1.1–1.1.4 / Python 3.11; the
+26.3 installer targets FreeCAD 26.3.0 revision 20261203 / Python 3.13. Focused
+Windows checks used 1.1.4 with the lifecycle-backport AxisFlow and 26.3.0 with
+AxisFlow 0.3.1. Complete coverage of every point release and arbitrary ABI
+combinations is not established.
 
 Line continuation passed 22/22 targeted Python tests and 2/2 Qt scenarios;
 Wire arcs passed 14/14 and 1/1. Both manual feature checks passed in their scope.

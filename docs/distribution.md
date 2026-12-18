@@ -17,6 +17,20 @@ build manifest plus checksums for an existing installer. Current main is not
 byte-identical to either installer payload. [Alpha.13 notes](release-v0.1.0-alpha.13.md)
 and [current checks](testing.md) distinguish those scopes.
 
+## Working source and installer comparison — 17 December 2026
+
+The working checkout uses 63 UniStation runtime source files. Compared with
+alpha.12, four runtime files are new and 20 differ. Compared with alpha.13,
+one is new and five differ. Both comparisons use the `runtime_source_hashes`
+in the corresponding build manifest. Runtime files are counted separately
+from AxisFlow, generated metadata, and the other installer payload files.
+The installers and source ZIPs match their own recorded SHA-256 values.
+
+The local G4 source candidate and the prepared FreeCAD 26.3 profile have
+separate run manifests that identify the exact workbench files and AxisFlow
+binary in each profile. The 1.1.4 close-with-save candidate awaits targeted
+runtime verification. [Current checks](testing.md#interactive-document-close-on-windows).
+
 The G3a preparation manifest records the SHA-256 of each workbench input.
 The SHA-256 of its `runtime_source_hashes` map is
 `273baee0225ba05d0448969c14420fe8d3cf21bc46fa0c5368ac79345eaae6cb`

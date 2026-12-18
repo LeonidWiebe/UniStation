@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "version": "0.1.0-alpha.12",
-  "status": "prerelease-alpha12-static-inspection-passed-installation-smoke-pending",
+  "version": "0.1.0-alpha.14",
+  "status": "windows-release-build-for-freedcad-1.1.4-and-26.3",
   "delivery": "NSIS Windows wizard; FreeCAD installed separately",
   "default_mod_directory": "%APPDATA%\\FreeCAD\\v1-1\\Mod",
   "platform": "Windows x86_64",

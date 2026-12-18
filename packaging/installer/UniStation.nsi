@@ -6,15 +6,42 @@ RequestExecutionLevel user
 ManifestDPIAware true
 SetCompressor /SOLID lzma
 CRCCheck force
+!ifndef FREECAD_DISPLAY
+  !define FREECAD_DISPLAY "1.1"
+!endif
+!ifndef DEFAULT_MOD_DIR
+  !define DEFAULT_MOD_DIR "$APPDATA\FreeCAD\v1-1\Mod"
+!endif
+!ifndef DEFAULT_MOD_DISPLAY
+  !define DEFAULT_MOD_DISPLAY "%APPDATA%\FreeCAD\v1-1\Mod"
+!endif
+!ifndef START_MENU_FOLDER
+  !define START_MENU_FOLDER "UniStation"
+!endif
+!ifndef SHORTCUT_LABEL
+  !define SHORTCUT_LABEL "UniStation - FreeCAD"
+!endif
+!ifndef DISPLAY_NAME
+  !define DISPLAY_NAME "UniStation ${VERSION} / AxisFlow"
+!endif
+!ifndef REGKEY
+  !define REGKEY "Software\UniStation\Setup"
+!endif
+!ifndef UNKEY
+  !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\UniStation"
+!endif
+!ifndef OWNER
+  !define OWNER "UniStation.WindowsInstaller"
+!endif
 Name "UniStation ${VERSION}"
 OutFile "${OUTFILE}"
-InstallDir "$APPDATA\FreeCAD\v1-1\Mod"
-InstallDirRegKey HKCU "Software\UniStation\Setup" "ModRoot"
+InstallDir "${DEFAULT_MOD_DIR}"
+InstallDirRegKey HKCU "${REGKEY}" "ModRoot"
 VIProductVersion "${FILEVERSION}"
 VIAddVersionKey "ProductName" "UniStation"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${FILEVERSION}"
-VIAddVersionKey "FileDescription" "UniStation / AxisFlow setup for FreeCAD 1.1"
+VIAddVersionKey "FileDescription" "UniStation / AxisFlow setup for FreeCAD ${FREECAD_DISPLAY}"
 VIAddVersionKey "LegalCopyright" "UniStation contributors; GPL-3.0-only"
 
 !include "MUI2.nsh"
@@ -27,9 +54,6 @@ VIAddVersionKey "LegalCopyright" "UniStation contributors; GPL-3.0-only"
   !error "Use the standard x86-Unicode NSIS stub; component payload targets Windows x64."
 !endif
 !include "${TABLES}"
-!define REGKEY "Software\UniStation\Setup"
-!define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\UniStation"
-!define OWNER "UniStation.WindowsInstaller"
 !include "${__FILEDIR__}\FreeCAD.nsh"
 
 Var StateDir
@@ -87,10 +111,10 @@ UninstPage custom un.ComponentsPage un.ComponentsLeave
 !insertmacro MUI_LANGUAGE "Russian"
 !insertmacro MUI_LANGUAGE "English"
 
-LangString Welcome ${LANG_RUSSIAN} "Мастер установит выбранные компоненты в ваш FreeCAD 1.1.$\r$\n$\r$\nЗакройте FreeCAD перед продолжением.$\r$\n$\r$\nПуть по умолчанию: %APPDATA%\FreeCAD\v1-1\Mod.$\r$\nСуществующие выбранные компоненты будут сохранены в резервную копию. FreeCAD устанавливается отдельно."
-LangString Welcome ${LANG_ENGLISH} "Install selected components into your FreeCAD 1.1.$\r$\n$\r$\nClose FreeCAD before continuing.$\r$\n$\r$\nDefault: %APPDATA%\FreeCAD\v1-1\Mod.$\r$\nExisting selected components will be backed up. FreeCAD is installed separately."
-LangString DirectoryHelp ${LANG_RUSSIAN} "Выберите родительский каталог Mod вашего профиля FreeCAD. Внутри будут созданы папки UniStation и/или AxisFlow. Для обычного FreeCAD 1.1 оставьте предложенный путь. Для portable/другого профиля укажите его каталог Mod."
-LangString DirectoryHelp ${LANG_ENGLISH} "Choose the parent Mod directory of your FreeCAD profile. UniStation and/or AxisFlow will be created inside it. Keep the default for ordinary FreeCAD 1.1; choose its actual Mod directory for a portable/custom profile."
+LangString Welcome ${LANG_RUSSIAN} "Мастер установит выбранные компоненты в ваш FreeCAD ${FREECAD_DISPLAY}.$\r$\n$\r$\nЗакройте FreeCAD перед продолжением.$\r$\n$\r$\nПуть по умолчанию: ${DEFAULT_MOD_DISPLAY}.$\r$\nСуществующие выбранные компоненты будут сохранены в резервную копию. FreeCAD устанавливается отдельно."
+LangString Welcome ${LANG_ENGLISH} "Install selected components into your FreeCAD ${FREECAD_DISPLAY}.$\r$\n$\r$\nClose FreeCAD before continuing.$\r$\n$\r$\nDefault: ${DEFAULT_MOD_DISPLAY}.$\r$\nExisting selected components will be backed up. FreeCAD is installed separately."
+LangString DirectoryHelp ${LANG_RUSSIAN} "Выберите родительский каталог Mod вашего профиля FreeCAD. Внутри будут созданы папки UniStation и/или AxisFlow. Для обычного FreeCAD ${FREECAD_DISPLAY} оставьте предложенный путь. Для portable/другого профиля укажите его каталог Mod."
+LangString DirectoryHelp ${LANG_ENGLISH} "Choose the parent Mod directory of your FreeCAD profile. UniStation and/or AxisFlow will be created inside it. Keep the default for ordinary FreeCAD ${FREECAD_DISPLAY}; choose its actual Mod directory for a portable/custom profile."
 LangString UniName ${LANG_RUSSIAN} "UniStation — инструменты черчения"
 LangString UniName ${LANG_ENGLISH} "UniStation — drafting tools"
 LangString AFName ${LANG_RUSSIAN} "AxisFlow — ввод координат (рекомендуется)"
@@ -135,8 +159,8 @@ LangString InstallError ${LANG_RUSSIAN} "Установка не заверше�
 LangString InstallError ${LANG_ENGLISH} "Setup did not complete. Previous folders were restored where possible. All moved versions/partial files were retained in:$\r$\n$TxnDir$\r$\nInspect its journal before retrying."
 LangString RegistryError ${LANG_RUSSIAN} "Компоненты установлены, но запись удаления Windows создать не удалось. Удаление можно запустить напрямую:$\r$\n$StateDir\Uninstall.exe"
 LangString RegistryError ${LANG_ENGLISH} "Components are installed, but the Windows uninstall entry could not be written. Run the uninstaller directly:$\r$\n$StateDir\Uninstall.exe"
-LangString Finished ${LANG_RUSSIAN} "Выбранные компоненты установлены для $FcUser.$\r$\n$\r$\nЕсли выбраны ярлыки и UniStation, запускайте «UniStation - FreeCAD»: верстак будет выбран автоматически. Создайте или откройте документ.$\r$\n$\r$\nИспользуйте ту же учётную запись Windows. Удаление доступно в списке приложений."
-LangString Finished ${LANG_ENGLISH} "Selected components are installed for $FcUser.$\r$\n$\r$\nIf shortcuts and UniStation were selected, start UniStation - FreeCAD to activate the workbench automatically. Create/open a document.$\r$\n$\r$\nUse the same Windows account. Uninstall is available in Windows Apps."
+LangString Finished ${LANG_RUSSIAN} "Выбранные компоненты установлены для $FcUser.$\r$\n$\r$\nЕсли выбраны ярлыки и UniStation, запускайте «${SHORTCUT_LABEL}»: верстак будет выбран автоматически. Создайте или откройте документ.$\r$\n$\r$\nИспользуйте ту же учётную запись Windows. Удаление доступно в списке приложений."
+LangString Finished ${LANG_ENGLISH} "Selected components are installed for $FcUser.$\r$\n$\r$\nIf shortcuts and UniStation were selected, start ${SHORTCUT_LABEL} to activate the workbench automatically. Create/open a document.$\r$\n$\r$\nUse the same Windows account. Uninstall is available in Windows Apps."
 LangString ShortcutError ${LANG_RUSSIAN} "Не удалось создать один из ярлыков UniStation, либо такой ярлык уже существует и не принадлежит мастеру. Компоненты установлены; существующий ярлык не заменён."
 LangString ShortcutError ${LANG_ENGLISH} "A UniStation shortcut could not be created, or an existing shortcut is not owned by setup. Components are installed; the existing shortcut was preserved."
 LangString UnHelp ${LANG_RUSSIAN} "Выберите компоненты для удаления. Если сохранена прежняя версия, она будет восстановлена. AxisFlow можно оставить для других дополнений."
@@ -294,7 +318,7 @@ af_not_present:
   ClearErrors
   WriteRegStr HKCU "${REGKEY}" "ModRoot" "$INSTDIR"
   WriteRegStr HKCU "${REGKEY}" "FreeCADExe" "$FcExe"
-  WriteRegStr HKCU "${UNKEY}" "DisplayName" "UniStation ${VERSION} / AxisFlow"
+  WriteRegStr HKCU "${UNKEY}" "DisplayName" "${DISPLAY_NAME}"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNKEY}" "Publisher" "UniStation contributors"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
@@ -306,9 +330,9 @@ af_not_present:
   IfErrors 0 +2
     MessageBox MB_ICONEXCLAMATION "$(RegistryError)"
   ${If} $RunLinks == 1
-    CreateDirectory "$SMPROGRAMS\UniStation"
-    CreateShortcut "$SMPROGRAMS\UniStation\Uninstall.lnk" "$StateDir\Uninstall.exe"
-    WriteINIStr "$SMPROGRAMS\UniStation\UniStation.url" "InternetShortcut" "URL" "https://github.com/LeonidWiebe/UniStation"
+    CreateDirectory "$SMPROGRAMS\${START_MENU_FOLDER}"
+    CreateShortcut "$SMPROGRAMS\${START_MENU_FOLDER}\Uninstall.lnk" "$StateDir\Uninstall.exe"
+    WriteINIStr "$SMPROGRAMS\${START_MENU_FOLDER}\UniStation.url" "InternetShortcut" "URL" "https://github.com/LeonidWiebe/UniStation"
     ReadINIStr $0 "$StateDir\state.ini" "Managed" "UniStation"
     ${If} $0 == 1
       Call CreateLaunchShortcuts
@@ -553,13 +577,13 @@ FunctionEnd
 Function CreateLaunchShortcuts
   ; An existing unrelated shortcut must never be overwritten.
   ReadINIStr $0 "$StateDir\state.ini" "Launch" "StartMenuOwned"
-  IfFileExists "$SMPROGRAMS\UniStation\UniStation - FreeCAD.lnk" 0 create_start_shortcut
+  IfFileExists "$SMPROGRAMS\${START_MENU_FOLDER}\${SHORTCUT_LABEL}.lnk" 0 create_start_shortcut
   StrCmp $0 1 create_start_shortcut
   MessageBox MB_ICONEXCLAMATION "$(ShortcutError)"
   Goto desktop_shortcut
 create_start_shortcut:
   ClearErrors
-  CreateShortcut "$SMPROGRAMS\UniStation\UniStation - FreeCAD.lnk" "$StateDir\Launch-UniStation.exe" "" "$StateDir\Launch-UniStation.exe" 0 SW_SHOWNORMAL "" "UniStation / FreeCAD"
+  CreateShortcut "$SMPROGRAMS\${START_MENU_FOLDER}\${SHORTCUT_LABEL}.lnk" "$StateDir\Launch-UniStation.exe" "" "$StateDir\Launch-UniStation.exe" 0 SW_SHOWNORMAL "" "UniStation / FreeCAD"
   IfErrors start_shortcut_failed
   WriteINIStr "$StateDir\state.ini" "Launch" "StartMenuOwned" 1
   Goto desktop_shortcut
@@ -567,13 +591,13 @@ start_shortcut_failed:
   MessageBox MB_ICONEXCLAMATION "$(ShortcutError)"
 desktop_shortcut:
   ReadINIStr $0 "$StateDir\state.ini" "Launch" "DesktopOwned"
-  IfFileExists "$DESKTOP\UniStation - FreeCAD.lnk" 0 create_desktop_shortcut
+  IfFileExists "$DESKTOP\${SHORTCUT_LABEL}.lnk" 0 create_desktop_shortcut
   StrCmp $0 1 create_desktop_shortcut
   MessageBox MB_ICONEXCLAMATION "$(ShortcutError)"
   Return
 create_desktop_shortcut:
   ClearErrors
-  CreateShortcut "$DESKTOP\UniStation - FreeCAD.lnk" "$StateDir\Launch-UniStation.exe" "" "$StateDir\Launch-UniStation.exe" 0 SW_SHOWNORMAL "" "UniStation / FreeCAD"
+  CreateShortcut "$DESKTOP\${SHORTCUT_LABEL}.lnk" "$StateDir\Launch-UniStation.exe" "" "$StateDir\Launch-UniStation.exe" 0 SW_SHOWNORMAL "" "UniStation / FreeCAD"
   IfErrors desktop_shortcut_failed
   WriteINIStr "$StateDir\state.ini" "Launch" "DesktopOwned" 1
   Return
@@ -782,9 +806,9 @@ Function un.FinishRemoval
   ${If} $2 == $INSTDIR
     DeleteRegKey HKCU "${UNKEY}"
     DeleteRegKey HKCU "${REGKEY}"
-    Delete "$SMPROGRAMS\UniStation\Uninstall.lnk"
-    Delete "$SMPROGRAMS\UniStation\UniStation.url"
-    RMDir "$SMPROGRAMS\UniStation"
+    Delete "$SMPROGRAMS\${START_MENU_FOLDER}\Uninstall.lnk"
+    Delete "$SMPROGRAMS\${START_MENU_FOLDER}\UniStation.url"
+    RMDir "$SMPROGRAMS\${START_MENU_FOLDER}"
   ${EndIf}
   WriteINIStr "$UnBackupDir\state.ini" "Install" "Status" "uninstalled-backups-retained"
   Delete "$UnBackupDir\Uninstall.exe"
@@ -827,12 +851,12 @@ Section "Uninstall"
   ${If} $0 != 1
     ReadINIStr $2 "$StateDir\state.ini" "Launch" "StartMenuOwned"
     ${If} $2 == 1
-      Delete "$SMPROGRAMS\UniStation\UniStation - FreeCAD.lnk"
+      Delete "$SMPROGRAMS\${START_MENU_FOLDER}\${SHORTCUT_LABEL}.lnk"
       DeleteINIStr "$StateDir\state.ini" "Launch" "StartMenuOwned"
     ${EndIf}
     ReadINIStr $2 "$StateDir\state.ini" "Launch" "DesktopOwned"
     ${If} $2 == 1
-      Delete "$DESKTOP\UniStation - FreeCAD.lnk"
+      Delete "$DESKTOP\${SHORTCUT_LABEL}.lnk"
       DeleteINIStr "$StateDir\state.ini" "Launch" "DesktopOwned"
     ${EndIf}
   ${EndIf}

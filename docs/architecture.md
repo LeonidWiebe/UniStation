@@ -62,8 +62,16 @@ commit and can update the same Coin preview nodes during input.
 InputSession owns one AxisFlow session and idempotent cleanup. Document/view
 guards, a document observer and workbench deactivation stop obsolete input.
 An input generation prevents old callbacks and deferred commits from affecting
-a newer state after Reset. Historical native lifecycle observations remain
-unresolved; see [status](status.md).
+a newer state after Reset. During a document deletion callback, the observer
+is detached after that callback returns. Input, preview and task resources are
+released while the view is available.
+
+The FreeCAD 1.1.4 close-with-save candidate finishes the geometry command
+when the native confirmation for its own 3D view returns **Save**. FreeCAD
+then writes the document and closes the view. **Cancel** preserves the
+command. If saving later fails, FreeCAD controls whether the document stays
+open and the command has already ended. Runtime validation is pending.
+[Testing status](testing.md#interactive-document-close-on-windows).
 
 Reset is a logical event handled by the active command. It rewinds, then exits
 on another Reset without a new accepted point. Cancel is unconditional cleanup.

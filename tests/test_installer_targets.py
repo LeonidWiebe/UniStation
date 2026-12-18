@@ -392,7 +392,7 @@ class RealInputTests(unittest.TestCase):
 
     def test_compilation_gate_before_io(self):
         for target in IDS:
-            self.reject(target, manifest=self.work/'missing.json',prepare=False,error='installer.enabled')
+            self.reject(target, manifest=self.work/'missing.json',prepare=False,error='--makensis')
 
     def test_existing_output_preserved(self):
         output=self.work/'existing';output.mkdir();(output/'sentinel').write_bytes(b'keep')

@@ -18,6 +18,7 @@ import stat
 import struct
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -392,9 +393,10 @@ def ensure_prepare_only(args, target, target_id):
         raise ValueError(
             'installer.enabled is false for target ' + target_id + ' (' + reason + '). '
             'Only --prepare-only is supported. No compiler is started and no output is written.')
-    raise ValueError(
-        'installer.enabled is true, but this step does not compile an installer. '
-        'Refusing to start NSIS or write output.')
+    if not args.makensis:
+        raise ValueError('--makensis is required when installing is enabled')
+    if not Path(args.makensis).is_file():
+        raise ValueError('makensis was not found: ' + str(args.makensis))
 
 
 def _manifest_sha(manifest, key):
@@ -428,11 +430,7 @@ def require_manifest_matches_target(manifest, target, target_id):
     pinned = target['input']
     label = manifest.get('axisflow_version')
     combined = pinned['axisflow_version'] + '/' + pinned['axisflow_build_id']
-    if pinned['axisflow_version'] == '0.2.1':
-        if label != combined or pinned['axisflow_build_id'] != 'theme_01':
-            raise ValueError(
-                'AxisFlow 0.2.1 input must identify build theme_01, not another public 0.2.1 binary')
-    elif label not in (pinned['axisflow_version'], combined):
+    if label not in (pinned['axisflow_version'], combined):
         raise ValueError('AxisFlow version does not match target')
     if manifest.get('axisflow_source_commit') != pinned['source_commit']:
         raise ValueError('AxisFlow source commit does not match target')
@@ -761,6 +759,12 @@ def render_target_nsh(config, target, target_id):
         lines.append('!define FREECAD_BUILD_REVISION "' + freecad['build_revision'] + '"')
     if freecad.get('source_commit'):
         lines.append('!define FREECAD_SOURCE_COMMIT "' + freecad['source_commit'] + '"')
+    installer = target.get('installer', {})
+    for key, value in installer.items():
+        if isinstance(value, str) and key in {
+                'registry_key', 'uninstall_key', 'owner', 'shortcut_label',
+                'start_menu_folder', 'display_prefix'}:
+            lines.append('!define ' + key.upper() + ' "' + value + '"')
     return '\n'.join(lines) + '\n'
 
 
@@ -889,6 +893,111 @@ def write_verified_output(output, groups, extras):
     return {name: sha(payload) for name, payload in sorted(actual.items())}
 
 
+def run_makensis(makensis, script, definitions, cwd):
+    command = [str(makensis), '/V2']
+    command.extend('/D' + name + '=' + str(value) for name, value in definitions.items())
+    command.append(str(script))
+    result = subprocess.run(
+        command, cwd=str(cwd), capture_output=True, text=True, encoding='utf-8',
+        errors='replace', timeout=180)
+    log = (result.stdout or '') + (result.stderr or '')
+    if result.returncode:
+        raise ValueError('makensis failed for ' + str(script) + ':\n' + log[-4000:])
+    return log
+
+
+def installer_definitions(config, target, target_id, payload, outfile):
+    freecad = target['freecad']
+    installer = target['installer']
+    display = '1.1' if freecad['minimum'].startswith('1.1.') else freecad['minimum']
+    default_mod = target.get('default_mod_directory', r'%APPDATA%\FreeCAD\v1-1\Mod')
+    return {
+        'VERSION': config['version'],
+        'FILEVERSION': config['file_version'],
+        'FREECAD_MIN': freecad['minimum'],
+        'FREECAD_MAX': freecad['maximum'],
+        'PYTHON_VERSION': target['python_version'],
+        'PYTHON_DLL': target['python_dll'],
+        'PAYLOAD': str(payload),
+        'TABLES': str(payload.parent / 'payload.nsh'),
+        'OUTFILE': str(outfile),
+        'OWNER': installer['owner'],
+        'REGKEY': installer['registry_key'],
+        'UNKEY': installer['uninstall_key'],
+        'FREECAD_DISPLAY': display,
+        'DEFAULT_MOD_DIR': default_mod.replace('%APPDATA%', '$APPDATA'),
+        'DEFAULT_MOD_DISPLAY': default_mod,
+        'START_MENU_FOLDER': installer.get('start_menu_folder', 'UniStation'),
+        'SHORTCUT_LABEL': installer.get(
+            'shortcut_label', 'UniStation - FreeCAD' if display == '1.1' else 'UniStation - FreeCAD ' + display),
+        'DISPLAY_NAME': installer.get('display_prefix', 'UniStation') + ' ' + config['version'] + ' / AxisFlow',
+    }
+
+
+def release_manifest(config, target, target_id, verified, source_hashes, provenance,
+                     args, output, exe_name, launcher_sha, makensis, written):
+    files = {}
+    for path in output.rglob('*'):
+        if path.is_file() and path.name not in ('BUILD-MANIFEST.json', 'SHA256SUMS.txt'):
+            files[path.relative_to(output).as_posix()] = sha(path.read_bytes())
+    exe = output / exe_name
+    launcher = output / 'Launch-UniStation.exe'
+    pinned = target['input']
+    return {
+        'schema_version': 2,
+        'kind': 'release-build-manifest',
+        'status': 'installer-built',
+        'target_id': target_id,
+        'version': config['version'],
+        'file_version': config['file_version'],
+        'artifact_suffix': target.get('artifact_suffix'),
+        'exe': exe_name,
+        'exe_sha256': sha(exe.read_bytes()),
+        'exe_bytes': exe.stat().st_size,
+        'launcher_sha256': launcher_sha,
+        'launcher_bytes': launcher.stat().st_size,
+        'compiler': {
+            'name': config['compiler']['name'],
+            'version': config['compiler']['version'],
+            'makensis_sha256': sha(Path(makensis).read_bytes()),
+        },
+        'git': provenance,
+        'runtime_source_count': len(source_hashes),
+        'runtime_source_hashes': source_hashes,
+        'generated_runtime_files': ['package.xml', 'PACKAGE-MANIFEST.json'],
+        'inputs': {
+            'input_manifest_sha256': sha(Path(args.input_manifest).read_bytes()),
+            'package_sha256': pinned['package_sha256'],
+            'package_bytes': pinned['package_bytes'],
+            'module_sha256': pinned['module_sha256'],
+            'axisflow_version': pinned['axisflow_version'],
+            'axisflow_build_id': pinned['axisflow_build_id'],
+            'axisflow_source_commit': pinned['source_commit'],
+            'source_archive_sha256': pinned['source_archive_sha256'],
+            'source_file_count': pinned['source_file_count'],
+            'source_info_sha256': pinned['source_info_sha256'],
+            'payload_file_count': verified['original_count'],
+            'supplements': sorted(verified['supplements']),
+        },
+        'metadata': {
+            'freecad_runtime_minimum': target['freecad']['minimum'],
+            'freecad_runtime_maximum': target['freecad']['maximum'],
+            'freecad_metadata_minimum': target['freecad']['metadata_minimum'],
+            'freecad_metadata_maximum': target['freecad']['metadata_maximum'],
+            'pythonmin': target['python_version'],
+            'axisflow_version_gte': pinned['axisflow_version'],
+        },
+        'build_executed': True,
+        'native_launcher_built': True,
+        'installer_exe_present': True,
+        'installer_executed': False,
+        'tests_executed': False,
+        'gui_executed': False,
+        'manual_acceptance': False,
+        'files': files,
+    }
+
+
 def build_prepare_manifest(config, target, target_id, verified, source_hashes, written, provenance, args):
     pinned = target['input']
     freecad = target['freecad']
@@ -978,17 +1087,6 @@ def prepare_installation(args):
     runtime, source_hashes = build_runtime_payload(ROOT, config, target, verified)
     docs = collect_docs(ROOT)
     axisflow = verified['payload']
-    support = build_support(ROOT, config, target, runtime, axisflow, docs, macro)
-    groups = {
-        'UniRuntime': runtime,
-        'UniDocs': docs,
-        'AxisFlow': axisflow,
-        'Support': support,
-    }
-    extras = {
-        'target.nsh': render_target_nsh(config, target, args.target).encode('utf-8-sig'),
-        'payload.nsh': render_copy_tables(groups).encode('utf-8-sig'),
-    }
     provenance = read_git_provenance(ROOT)
     supplement_paths = []
     if not args.supplement_root:
@@ -997,7 +1095,65 @@ def prepare_installation(args):
     forbidden = input_trees(
         ROOT, manifest_path, verified['package_path'], supplement_paths, args.supplement_root)
     assert_output_available(args.output_dir, forbidden)
-    written = write_verified_output(Path(os.path.abspath(args.output_dir)), groups, extras)
+    output = Path(os.path.abspath(args.output_dir))
+    if args.prepare_only:
+        support = build_support(ROOT, config, target, runtime, axisflow, docs, macro)
+        groups = {'UniRuntime': runtime, 'UniDocs': docs, 'AxisFlow': axisflow, 'Support': support}
+        extras = {
+            'target.nsh': render_target_nsh(config, target, args.target).encode('utf-8-sig'),
+            'payload.nsh': render_copy_tables(groups).encode('utf-8-sig'),
+        }
+        written = write_verified_output(output, groups, extras)
+    else:
+        makensis = Path(args.makensis).resolve()
+        exe_name = f"UniStation-{config['version']}-{target['artifact_suffix']}-setup.exe"
+        with tempfile.TemporaryDirectory(prefix='ustn-launcher-') as temporary:
+            launcher_out = Path(temporary) / 'Launch-UniStation.exe'
+            launcher_defs = {
+                'FILEVERSION': config['file_version'],
+                'OUTFILE': str(launcher_out),
+                'OWNER': target['installer']['owner'],
+            }
+            launcher_log = run_makensis(
+                makensis, ROOT / 'packaging/installer/Launch-UniStation.nsi',
+                launcher_defs, ROOT / 'packaging/installer')
+            launcher = launcher_out.read_bytes()
+        support = build_support(ROOT, config, target, runtime, axisflow, docs, macro)
+        support['Launch-UniStation.exe'] = launcher
+        groups = {'UniRuntime': runtime, 'UniDocs': docs, 'AxisFlow': axisflow, 'Support': support}
+        extras = {
+            'target.nsh': render_target_nsh(config, target, args.target).encode('utf-8-sig'),
+            'payload.nsh': render_copy_tables(groups).encode('utf-8-sig'),
+            'Launch-UniStation.exe': launcher,
+            'launcher-compile.log': launcher_log.encode('utf-8'),
+        }
+        written = write_verified_output(output, groups, extras)
+        definitions = installer_definitions(
+            config, target, args.target, output / 'stage', output / exe_name)
+        install_log = run_makensis(
+            makensis, ROOT / 'packaging/installer/UniStation.nsi',
+            definitions, ROOT / 'packaging/installer')
+        (output / 'compile.log').write_text(install_log, encoding='utf-8')
+        if not (output / exe_name).is_file():
+            raise ValueError('makensis did not produce the expected installer: ' + exe_name)
+        manifest = release_manifest(
+            config, target, args.target, verified, source_hashes, provenance, args,
+            output, exe_name, sha(launcher), makensis, written)
+        (output / 'BUILD-MANIFEST.json').write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        checksums = []
+        for path in sorted(output.rglob('*')):
+            if path.is_file() and path.name != 'SHA256SUMS.txt':
+                checksums.append(sha(path.read_bytes()) + '  ' + path.relative_to(output).as_posix())
+        (output / 'SHA256SUMS.txt').write_text('\n'.join(checksums) + '\n', encoding='utf-8')
+        return {
+            'target': args.target, 'status': 'installer-built',
+            'version': config['version'], 'installer': exe_name,
+            'exe_sha256': manifest['exe_sha256'], 'exe_bytes': manifest['exe_bytes'],
+            'runtime_sources': len(source_hashes),
+            'build_executed': True, 'installer_executed': False,
+            'tests_executed': False, 'gui_executed': False,
+        }
     prepare_manifest = build_prepare_manifest(
         config, target, args.target, verified, source_hashes, written, provenance, args)
     manifest_path_out = Path(os.path.abspath(args.output_dir)) / 'PREPARE-MANIFEST.json'

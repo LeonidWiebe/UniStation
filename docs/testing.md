@@ -94,7 +94,33 @@ skipping an open transaction, preserving a clean Draft document, and
 rolling back a failed write with Undo enabled. Across both 26.3 runs,
 13 distinct applicable checks passed. The disabled-Undo check and the
 disabled-Undo rollback variant were inapplicable on that version.
-G4 and full regression remain pending.
+
+## Interactive document close on Windows
+
+On 17 December, five G4 scenarios had passed on FreeCAD 1.1.4. The sixth
+passed the document and workbench switches and failed during close through
+**Save** with an active Line. A targeted repeat with deferred observer
+removal closed an already saved tab after the first Line point. It also
+verified creation and selection of one new edge in the remaining tab,
+resource cleanup, and exit code 0.
+
+The subsequent close-through-Save probe with the same code wrote the changed
+label to the FCStd file, then recorded an access violation. On 17 December all
+16 methods of `tests/test_task_dialogs.py` passed on system Python 3.11.13,
+including the close-save filter test. On 18 December a targeted FreeCAD 1.1.4
+run of `active-save` 03 passed: FCStd contained the changed label, B closed,
+A accepted one new Line, `Line005.Edge1` was selected, cleanup passed and the
+process exited 0. The earlier five scenarios retain their recorded 1.1.4 scope.
+
+The first full G4 attempt on FreeCAD 26.3 passed five scenarios and reproduced
+the close-through-Save failure in `lifecycle`; the raw failed attempt is kept.
+The close-save filter was then also enabled for 26.3. The repeat passed all six
+scenarios with exit code 0 and clean teardown: joined Lines, open and closed
+Wires, Circle/Arc compass changes, Move/Copy with Undo/Redo, snapping and
+middle-button pan, document/workbench switching and close-through-Save.
+`tests/current_scope.json` now covers all product unit classes; the repaired
+allowlist passed 107/107 on system Python 3.11.13, including the new version
+gate test. Packaging tests passed 24/24 against the release inputs.
 
 ## Document Task Dialog guards
 

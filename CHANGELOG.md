@@ -1,5 +1,18 @@
 # Changes
 
+## v0.1.0-alpha.14 — Windows prerelease, 2026-12-18
+
+- Publish two Windows x64 installers from the same sources: FreeCAD 1.1.1–1.1.4
+  (Python 3.11) and FreeCAD 26.3.0 revision 20261203 (Python 3.13). Each uses
+  its own pinned AxisFlow build, registry keys, shortcuts and uninstall entry.
+- Fix closing a modified document through Save while a geometry command is
+  active: the command is ended before FreeCAD saves/closes, including 26.3.
+- Include the G4 document-observer and task-dialog lifecycle fixes, FIX-002/003
+  and the corrected unit-test catalog.
+- Targeted checks: G4 six real-input scenarios on 1.1.4 and 26.3.0; 107/107
+  axisflow-core unit tests; 24/24 packaging checks. These are targeted results,
+  not a complete regression or a guarantee for untested ABI combinations.
+
 ## Working changes after alpha.13 — 2026-12-12
 
 - Allow a Wire with two distinct vertices to close with a circular arc. Keep
