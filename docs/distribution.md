@@ -21,8 +21,9 @@ The release also carries each target's BUILD-MANIFEST.json, `.exe.sha256` and
 SHA256SUMS.txt. Both manifests record `provenance_kind=clean-commit`,
 `dirty=false` and the release commit. Packaging tests passed 26/26; installer
 smoke upgraded 1.1 from alpha.16 and installed/removed 26.3 beside it without
-changing 1.1. The UTF-8 fix is applied at compilation; a human visual pass of
-the corrected wizard screens was not part of the automated smoke.
+changing 1.1. The UTF-8 fix is applied at compilation. On 18 December 2026 the
+user visually confirmed that the Russian text in the alpha.17 wizard renders
+correctly, so the reported installer-language defect is closed.
 [Release notes](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.17).
 
 ## Alpha.16 published release — 18 December 2026

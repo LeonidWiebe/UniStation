@@ -18,7 +18,8 @@ the updated hidden-GUI stabilization suites passed on 1.1.4 (palette_editor
 7/7, levels_ui 7/7, change_attributes 14/14, layer_recovery 25/25); 26.3
 legacy applicable cases passed. These are targeted results, not a claim of
 complete regression across every FreeCAD build or arbitrary ABI combination.
-[Testing](docs/testing.md).
+The user visually confirmed that the corrected alpha.17 installer text displays
+normally. [Testing](docs/testing.md).
 
 [Working source and installer identities](docs/distribution.md).
 

@@ -12,6 +12,8 @@
 - Verification: packaging tests 26/26; both alpha.17 installers are rebuilt
   from a clean commit; installer smoke and payload comparison are recorded in
   the release notes and docs.
+- On 18 December 2026 the user visually confirmed that the corrected Russian
+  installer text displays normally; the alpha.17 language defect is closed.
 
 ## v0.1.0-alpha.16 — Windows prerelease, 2026-12-18
 

@@ -273,3 +273,12 @@ isolated profiles. Alpha.14 remains unchanged; alpha.15 contains the stabilizati
 - These are targeted hidden-GUI runs, not a complete regression or an ABI
   guarantee. The profile and command records are under
   `C:/projects/ustatic/test-output/NORMALIZATION-2026-12-18/tmp-test-runs/STABILIZATION-001-gui-*`.
+
+## Installer language correction — 18 December 2026
+
+Alpha.17 fixes NSIS source decoding with `/INPUTCHARSET UTF8` for both target
+installers and the native launcher. Packaging tests passed 26/26. On the same
+day the user visually confirmed that Russian installer text displays correctly
+after the correction; the previously observed mojibake in the 26.3 wizard is
+closed. The published alpha.17 assets were not modified by this documentation
+follow-up.

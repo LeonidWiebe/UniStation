@@ -56,6 +56,8 @@ profiles. Alpha.14, alpha.12 and earlier artifacts remain unchanged.
 - Alpha.17 installer smoke upgraded the local 1.1 alpha.16 install, then
   installed 26.3 beside it in an isolated Mod and removed only 26.3; the 1.1
   state, shortcut, uninstall entry and files stayed intact.
+- On 18 December 2026 the user visually confirmed that the Russian text in the
+  alpha.17 installer renders correctly; the installer-language defect is closed.
 - These are targeted checks, not a complete regression across every FreeCAD
   release or arbitrary ABI combination. [Testing](testing.md) records commands,
   counters and the original failures.
