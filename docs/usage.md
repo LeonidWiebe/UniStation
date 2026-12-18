@@ -14,9 +14,9 @@ preselected supported whole objects, then base/target points.
 | Attributes | Active layer, color, style, weight, Change Attributes |
 | Snapping | Master control and 14 Draft snapping modes |
 
-## Drawing in alpha.12
+## Drawing in alpha.15
 
-These controls are included in the published alpha.12 build.
+These controls are included in the published alpha.15 build.
 
 - **Line** opens with **Continue drawing** checked. Each confirmed endpoint
   creates a separate Draft object and becomes the compass origin and start of
@@ -30,17 +30,14 @@ These controls are included in the published alpha.12 build.
   Switch back to **Line** before confirming the end to discard the center
   and resume from the last vertex. **Finish wire** and **Close contour** save
   the completed segments in one object.
-  In the working sources, an arc endpoint at the first vertex closes a
-  two-vertex line-and-arc contour. Straight closing, including **Close contour**,
-  still requires at least three vertices. This FIX-003 change is newer than
-  the existing installers; [targeted checks](testing.md#fix-003-two-vertex-arc-closure).
+  An arc endpoint at the first vertex closes a two-vertex line-and-arc
+  contour. Straight closing, including **Close contour**, still requires at
+  least three vertices. [Targeted checks](testing.md#fix-003-two-vertex-arc-closure).
 
 ## Layers and attributes
 
-The instructions below describe the published alpha.12. The local checkout
-after alpha.12, now packaged in local alpha.13, uses native Draft Layer
-membership and adds a setting for appearance recovery on return from Draft.
-[Candidate layer workflow](layers-draft.md).
+The published alpha.15 uses native Draft Layer membership and offers
+appearance recovery on return from Draft. [Layer workflow](layers-draft.md).
 
 Open Level Manager. Add/edit layers and click Apply; the modeless manager stays
 open and remains bound to its document. Choose the active layer on Attributes.
@@ -90,16 +87,15 @@ Change Attributes справа меняет отмеченные свойств�
 применяются отдельно. PDF предназначен для планарной геометрии XY и учитывает
 Plot/Global Freeze. Сохраняйте документ в FCStd. Ограничения приведены выше.
 
-В рабочих исходниках Line продолжает построение с конца последнего отрезка,
+В alpha.15 Line продолжает построение с конца последнего отрезка,
 пока включён флажок **«Продолжать выполнение»**. В Wire тип сегмента задаётся
 переключателями **Линия / Дуга**. Для дуги укажите центр и конец. После выбора
 центра AxisFlow переходит в полярный режим. [Быстрый старт](installation.md).
 
-## Working sources after alpha.13
+## Included from alpha.14 onward
 
 Move, Copy, Change Attributes and layer assignment accept supported elements
 inside ordinary groups, including shared Draft Layer membership. Spatial
 Part/Body containers and real dependencies remain excluded. Copying an
-individual element places its copy outside ordinary groups. These fixes
-are in the working checkout and are not part of the existing alpha.13 EXE.
-[Targeted acceptance](testing.md).
+individual element places its copy outside ordinary groups. These fixes are
+included in alpha.14 and alpha.15. [Targeted acceptance](testing.md).

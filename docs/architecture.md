@@ -70,8 +70,8 @@ The FreeCAD 1.1.4 close-with-save candidate finishes the geometry command
 when the native confirmation for its own 3D view returns **Save**. FreeCAD
 then writes the document and closes the view. **Cancel** preserves the
 command. If saving later fails, FreeCAD controls whether the document stays
-open and the command has already ended. Runtime validation is pending.
-[Testing status](testing.md#interactive-document-close-on-windows).
+open and the command has already ended. G4 passed on FreeCAD 1.1.4 and 26.3
+in the recorded targeted scope. [Testing status](testing.md#interactive-document-close-on-windows).
 
 Reset is a logical event handled by the active command. It rewinds, then exits
 on another Reset without a new accepted point. Cancel is unconditional cleanup.

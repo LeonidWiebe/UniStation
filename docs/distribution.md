@@ -82,8 +82,8 @@ The installers and source ZIPs match their own recorded SHA-256 values.
 
 The local G4 source candidate and the prepared FreeCAD 26.3 profile have
 separate run manifests that identify the exact workbench files and AxisFlow
-binary in each profile. The 1.1.4 close-with-save candidate awaits targeted
-runtime verification. [Current checks](testing.md#interactive-document-close-on-windows).
+binary in each profile. G4 later passed on FreeCAD 1.1.4 and 26.3 in the
+recorded targeted scope. [Current checks](testing.md#interactive-document-close-on-windows).
 
 The G3a preparation manifest records the SHA-256 of each workbench input.
 The SHA-256 of its `runtime_source_hashes` map is

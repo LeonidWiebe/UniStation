@@ -33,7 +33,7 @@ installation. Matching Python package names do not establish compatibility.
 
 The 8 December static look at a FreeCAD 26.3 portable found Python 3.13.18.
 That note described an older AxisFlow binary which imported python311.dll.
-The alpha.14 26.3 installer pins a different module, AxisFlow 0.3.1 for
+The alpha.15 26.3 installer pins a different module, AxisFlow 0.3.1 for
 cp313, as listed above. The historical theme_01 hashes stay in the table as
 dated history. Recorded G0–G4 runs are not a claim that every FreeCAD build
 between 1.1.1 and 26.3 is supported. The 1.1 installer still declares runtime

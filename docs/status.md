@@ -1,93 +1,76 @@
 # Current status — 18 December 2026
 
-The alpha.15 Windows prerelease contains the accepted FIX-002/003 work, native
-Draft layers, task-dialog ownership changes, the G4 document-close fixes and
-the stabilized attribute/palette/Draft recovery changes.
-Two installers are built from the same sources for FreeCAD 1.1.1–1.1.4 and
-26.3.0 revision 20261203; their AxisFlow builds and installation identities are
-separate. Previous alpha.12 and local alpha.13 artifacts are unchanged.
-[Source/installer matrix](distribution.md).
+Alpha.15 is the published Windows prerelease. It contains the accepted
+FIX-002/003 work, native Draft layers, task-dialog ownership changes, G4
+document-close fixes, and the stabilized attribute/palette/Draft appearance
+recovery changes. [Download and artifact identities](distribution.md) ·
+[Installer guide](installation.md).
 
-Alpha.15 is the published prerelease. It includes Line continuation, exact
-circular Wire segments, toolbar-width restoration, FreeCAD/Windows icons and
-updated uninstall behavior.
+## What is included
 
-Line and Wire passed targeted feature checks. The 2 December manual alpha.12 smoke check passed installation, shortcut
-launch, Line and Wire in the recorded scope. [Testing](testing.md).
+- Drawing and supported whole-object Move/Copy, FCStd layers and the modeless
+  layer manager, assignment, persistent ByLayer attributes, Global Display /
+  Global Freeze, Lock in supported UniStation operations, Plot, Change
+  Attributes, 256-color Edit Palette with JSON Load/Save, and direct planar XY
+  PDF output.
+- Five toolbars, English/Russian UI, shared Draft/AxisFlow snapping and live
+  attributes. Line and Wire include continuation, exact circular Wire segments
+  and two-vertex line-and-arc closure; straight closure still needs three
+  vertices.
+- Stabilized writes for active color/style/weight/level, palette assignment,
+  RGB release and palette replacement. Snapshots cover both Undo modes and
+  compensation also runs after an aborted transaction.
+- Native and indexed attributes are resolved independently for display,
+  preview and created elements. Keep RGB preserves the visible color through
+  membership changes.
+- Draft appearance recovery waits for foreign dialogs, input or transactions
+  with a bounded timer, rejects stale plans and does not auto-write after an
+  unreadable transaction. It handles document switching, closing/reusing a
+  name, detach and returning to an earlier document as fresh entries.
 
-Implemented: drawing and supported whole-object Move/Copy, FCStd layers and
-modeless manager, assignment, persistent ByLayer attributes, Global Display /
-Global Freeze, Lock in supported UniStation operations, Plot, Change Attributes,
-256-color Edit Palette with JSON Load/Save, and direct planar XY PDF output.
-Five toolbars, English/Russian UI, shared Draft/AxisFlow snaps and live attributes.
+## Published targets
 
-Windows x64 checks G0–G2 covered FreeCAD 1.1.4 and 26.3.0 revision 20261203.
-G3a passed on both versions with the AxisFlow theme_01 lifecycle backport
-and AxisFlow 0.3.1 respectively. This includes groups, edits and the earlier
-accepted live runs on those binaries. The cause of the earlier 1.1.4 crash
-with the original AxisFlow remains open. See [test results](testing.md).
+Two installers are built from the same sources for:
 
-The historical Circle incident is tracked separately.
+- FreeCAD 1.1.1–1.1.4 / Python 3.11, with AxisFlow 0.2.1 `theme_01` lifecycle
+  backport (module SHA-256 `f3929710ea803adda740acb99e5b29a7705fd020f8898d937497751f955d335b`);
+- FreeCAD 26.3.0 revision 20261203 / Python 3.13, with AxisFlow 0.3.1
+  (module SHA-256 `26bf655af0c58fc9769f9557d60f136e6aef95add9ea7c31af85b009bb0526e8`).
 
-Windows G4 passed its six real-input scenarios on FreeCAD 1.1.4 and on 26.3.0.
-On 26.3 the first attempt reproduced Access violation after Save with an active
-Line; the close-save filter was then enabled for 26.3 and the targeted repeat
-passed with exit code 0 and clean teardown. The original failed attempt is kept.
-[G4 test status](testing.md#interactive-document-close-on-windows).
+The targets have separate registry keys, uninstall entries, shortcuts and
+profiles. Alpha.14, alpha.12 and earlier artifacts remain unchanged.
 
-Earlier product functionality was
-tested in 1.1.1; alpha.12 has not received a complete 1.1.1 regression. Feature
-acceptance, static package inspection and installer execution are separate.
-[Testing](testing.md).
+## Verification summary
 
-## Earlier local alpha.13 candidate — 8 December 2026
+- `axisflow-core`: 119/119 on system Python 3.11.13.
+- FreeCAD 1.1.4 hidden GUI: `palette_editor` 6/6, `levels_ui` 7/7,
+  `change_attributes` 14/14, `layer_recovery` 24/24.
+- FreeCAD 26.3.0 hidden GUI: targeted Keep RGB passed; adapted
+  `layer_recovery` passed 19/19 applicable cases. Two legacy cases requiring
+  actually disabled Undo are not applicable there.
+- Earlier G0–G4 checks retain their recorded scope. G4 passed six real-input
+  scenarios on both targets. The cause of the earlier 1.1.4 crash with the
+  original AxisFlow remains open.
+- Alpha.15 installer smoke upgraded the local 1.1 alpha.14 install, then
+  installed 26.3 beside it in an isolated Mod and removed only 26.3; the 1.1
+  state, shortcut, uninstall entry and files stayed intact.
+- These are targeted checks, not a complete regression across every FreeCAD
+  release or arbitrary ABI combination. [Testing](testing.md) records commands,
+  counters and the original failures.
 
-The 8 December post-audit source snapshot is packaged in a local Windows
-candidate. Later FIX-002/003 changes are source-only. [Changes and limits](release-v0.1.0-alpha.13.md) ·
-[Draft Layer workflow](layers-draft.md). Prior source checks retain their scope.
-The alpha.13 installer passed manual testing on 8 December in the recorded
-scope; individual steps and the environment were not listed. Full regression
-and every installed-feature scenario are not claimed. This documentation
-update did not repeat those runs.
-[Acceptance](testing.md).
-Alpha.12 remained the published release before alpha.14.
-
-## Working changes after alpha.12
-
-The alpha.14 sources use native Draft Layer membership.
-UniStation keeps each element’s own appearance separately. On return from Draft,
-it restores that appearance automatically by default, with an option to ask
-when the two appearances differ. Integration passed 39/39, recovery 14/14 and
-the workflow through Settings and Draft 7/7 in FreeCAD 1.1.4. The local checkout
-also has accepted fixes for command startup failures, rollback with Undo disabled
-and TEST-003/004. [Layer workflow acceptance](testing.md) ·
-[Testing status](testing.md).
-
-## Known limits
+## Known limits and deferred work
 
 | Area | Limit |
 | --- | --- |
-| Layers | Protection outside UniStation, per-view visibility and external layer libraries are deferred. Lock applies to supported operations, not arbitrary FreeCAD tools. |
-| PDF | Supported planar XY geometry only; direct vector output respects Plot/Global Freeze. TechDraw integration is deferred. |
-| Drawing / transforms | Rectangle/Freeform and Scale/Rotate/Mirror/Array are disabled. Move/Copy require supported preselected whole objects. |
-| Circle lifecycle / AF-002 | Historical native access violation during lifecycle checks remains unresolved; ownership was not established. Finish/cancel Circle before switching documents/workbenches as a precaution, not a proven fix. |
-| Reset / key-in | Corrected right-click Reset has no separate complete acceptance; earlier coordinate-entry/focus scenarios remain open. AxisFlow is primary point input. |
-| Palette / Locate | Earlier Undo/failure/read-only, JSON validation and compound-click observations remain recorded; publication does not establish their resolution. |
-| TEST-003/004 | Earlier accepted source fixes: unit results were 77/77 and 9/9, with three targeted Qt scenarios passing. These are historical targeted results, not a fresh full run of main. |
-| Installation | Alpha.15 has separate Windows installers for 1.1 and 26.3 with target-specific pins; installation, coexistence and rollback limits are recorded in the release notes. The EXEs are unsigned. Addon Manager delivery remains a future step. |
+| Installation | EXEs are unsigned. Installed-shortcut GUI launch, launching both installed targets together, forced-failure recovery and Addon Manager delivery were not rerun for alpha.15. |
+| Circle | The contract for the second point is undecided: current tests use it as radius only, while an on-circle interpretation requires an explicit plane/tolerance decision. Arc is separate. |
+| Circle lifecycle / AF-002 | Historical native access violation remains unresolved; ownership was not established. Finish/cancel Circle before switching documents/workbenches as a precaution, not a proven fix. |
+| Key-in / Reset / Locate | Key-in stays deferred (Line/Wire continuation and a separate coordinate window need a defined contract). Earlier coordinate-entry/focus and Locate observations remain open; AxisFlow is the primary point input. |
+| Palette / layers | Protection outside UniStation, per-view visibility, external layer libraries and JSON import strictness remain future work. Lock applies to supported UniStation operations, not arbitrary FreeCAD tools. |
+| PDF / print | Direct planar XY PDF only; TechDraw, layouts and general printing remain deferred. |
+| Drawing / transforms | Rectangle/Freeform and Scale/Rotate/Mirror/Array are disabled. Move/Copy require preselected supported whole objects. |
 
-FIX-002 adds support for eligible objects in ordinary FreeCAD groups, including
-objects that also belong to a Draft Layer. The working checkout passed targeted
-acceptance. [Acceptance](testing.md).
-
-These changes were merged into the working checkout on 12 December after
-the alpha.13 build. Existing installers were not rebuilt or republished.
-FIX-003 is implemented in the working sources: a circular arc can close a Wire
-with two distinct vertices, while straight closing still needs three.
-The 27 Python tests and four distinct targeted Qt scenarios passed across
-the initial run and a one-case fixture retest. This is not a full regression
-or a new installer. [Check status](testing.md#fix-003-two-vertex-arc-closure).
-PDF work is deferred until the drawing workflow needs printing.
-Project configuration, external layer libraries, cells, references and saved
-views remain planned. [Development workflow](development.md).
-The project is currently a workbench; a future FreeCAD fork is possible.
+The historical Circle incident is tracked separately. Project configuration,
+external layer libraries, cells, references and saved views remain planned.
+The project is currently a FreeCAD workbench; a future FreeCAD fork is possible.
+[Development workflow](development.md).

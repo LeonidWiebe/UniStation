@@ -1,6 +1,6 @@
 # Windows installer
 
-Alpha.14 has two Windows setups. They are separate deliveries. Identities and
+Alpha.15 has two Windows setups. They are separate deliveries. Identities and
 checksums are in [distribution](distribution.md). This page does not repeat
 those runs.
 
@@ -49,9 +49,11 @@ automatically, including with /S; there is no extra confirmation or success
 message. Cleanup errors identify the remaining path. A failed move leaves
 the service folder in Mod. Drawings and FreeCAD preferences are not reset.
 
-Removing one alpha.14 setup uses that setup's own uninstall entry. The two
-registry keys and shortcut names are different. This document does not claim
-a new test that one install survives while the other is removed.
+Removing one alpha.15 setup uses that setup's own uninstall entry. The two
+registry keys and shortcut names are different. In the alpha.15 installer
+smoke, 26.3 was installed alongside 1.1 and then removed; the 1.1 state,
+shortcut, uninstall entry and files remained intact. Launching both installed
+shortcuts at the same time was not part of that smoke.
 
 The alpha.11 installer passed a manual check in the recorded scope. Manual
 alpha.12 installation, shortcut launch, Line and Wire checks passed on 2 December.
