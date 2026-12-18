@@ -1,5 +1,34 @@
 # Distribution
 
+## Alpha.14 published release — 18 December 2026
+
+`v0.1.0-alpha.14` was built from the clean main/tag commit
+`376ea7ae2a5b69355b5869da0df7b3bfa58250d3`. The source ZIP, tag and release
+attachments identify that commit; the tag itself is unchanged.
+
+| Asset | SHA-256 | Size |
+| --- | --- | --- |
+| [Windows setup for FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-win64-fc1.1-setup.exe) | `c6c239a1c2e2d796e606943d815d3e50c0625cdcd48c8f4867f8a6e972f08ab6` | 3 732 694 |
+| [Windows setup for FreeCAD 26.3.0 rev 20261203](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-win64-fc26.3-setup.exe) | `9370e2327fd6e7eaf6f0267ac502d43bef0affdc7d040b804d0eabeaa86677b7` | 3 881 646 |
+| [Source ZIP](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-source.zip) | `a67e8a93b4294d55da13e774c26ac97ef57b397855aa595de6165f9b976d1a3a` | 541 931 |
+
+The release also carries each target's BUILD-MANIFEST.json, `.exe.sha256` and
+SHA256SUMS.txt. The 1.1 installer pins AxisFlow 0.2.1 `theme_01` lifecycle
+backport (`AxisFlow.pyd` SHA-256 `f3929710…d335b`); the 26.3 installer pins
+AxisFlow 0.3.1 (`26bf655a…526e8`). Both installers carry 63 common UniStation
+runtime source files and their own generated metadata. They use separate
+registries/Uninstall entries; 26.3 also has a separate Start-menu folder.
+[Release notes](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.14) ·
+[G4 outcome](testing.md#interactive-document-close-on-windows).
+
+Targeted checks: G4 six Windows scenarios on 1.1.4 and six on 26.3.0 in the
+recorded scope; axisflow-core 107/107; packaging 24/24. The 1.1 installer
+upgraded a local alpha.13 install with matching payload hashes. The 26.3
+installer was installed into an isolated Mod, verified and uninstalled.
+Installed-shortcut GUI launch, full regression and forced-failure recovery
+were not re-run in this installer smoke. Installers are unsigned.
+
+
 <a id="source-and-artifact-identities--12-december-2026"></a>
 
 ## Source and artifact identities — 13 December 2026
@@ -43,7 +72,7 @@ Installer SHA-256 identities:
 - Alpha.12: `134189f242ca70e5b86ce446edd22b829d9e7ba3d83e339bea3c7d33bee78fca`.
 - Local alpha.13: `b382a74e461c9f42510b87fcc8f42f153000a5d0f5cb22bacba5ebe000999d73`.
 
-## Published download
+## Earlier published download
 
 Use the [alpha.12 Windows installer](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.12/UniStation-0.1.0-alpha.12-win64-setup.exe).
 [Release notes](release-v0.1.0-alpha.12.md) · [Installation](installation.md).

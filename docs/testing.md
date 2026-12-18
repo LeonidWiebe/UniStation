@@ -111,6 +111,10 @@ including the close-save filter test. On 18 December a targeted FreeCAD 1.1.4
 run of `active-save` 03 passed: FCStd contained the changed label, B closed,
 A accepted one new Line, `Line005.Edge1` was selected, cleanup passed and the
 process exited 0. The earlier five scenarios retain their recorded 1.1.4 scope.
+On the same day `active-save` 04 repeated that check on the final alpha.14
+source commit `376ea7a`: PID 11528, exit 0, saved label in Document.xml,
+new `Line003`, selected `Line003.Edge1`, cleanup passed. The first 1.1.4
+profile and the 26.3 profile are archived separately in `ustatic`.
 
 The first full G4 attempt on FreeCAD 26.3 passed five scenarios and reproduced
 the close-through-Save failure in `lifecycle`; the raw failed attempt is kept.
