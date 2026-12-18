@@ -4,12 +4,32 @@
 
 `v0.1.0-alpha.16` contains the audit-remediation changes for ownership-safe
 compensation, isolated restoration steps and recovery warning handling, plus
-the builder provenance and compiler/document checks. The release tag names the
-exact source commit. Both Windows setups, the source ZIP, CHECKSUMS and
-BUILD-MANIFEST files are attached to the tagged release; exact hashes and
-sizes are recorded there and in the main-branch follow-up below.
+the builder provenance and compiler/document checks. It was built from clean
+commit `3e83fede7eda5f5fff7a6ee67ecc50e213fe0944`; annotated tag object
+`8f534fcf4d91d66805bf6e829f8777354426ceb6`. Alpha.15 and earlier artifacts
+are unchanged.
 
+| Asset | SHA-256 | Size |
+| --- | --- | --- |
+| [Windows setup for FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.16/UniStation-0.1.0-alpha.16-win64-fc1.1-setup.exe) | `768e4e5309e45f1d7dde1027b2fcab2d8afd471df12057a2b90e98acf286fb48` | 3 749 835 |
+| [Windows setup for FreeCAD 26.3.0 rev 20261203](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.16/UniStation-0.1.0-alpha.16-win64-fc26.3-setup.exe) | `8c734af02be4307e2775b2b7c0a02fe0b0ad23b7b2a99b8acdddff27979c59bb` | 3 898 702 |
+| [Source ZIP](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.16/UniStation-0.1.0-alpha.16-source.zip) | `7834b340ed25160f62cb571ea50681d54688e413835c9d1107257879d34710f3` | 561 997 |
+| PUBLISH-ATTESTATION.json | `380b2d9dd7e0f30bf505e008928d346fa98f66b5fb6c98fee709307bf63db7ae` | 1 797 |
 
+The release also carries each target's BUILD-MANIFEST.json, `.exe.sha256` and
+SHA256SUMS.txt. Both BUILD-MANIFEST files record `provenance_kind=clean-commit`,
+`dirty=false`, the same compiler SHA-256 `b043e554…98eff` and the release
+commit. Both embed `docs/installation.md` naming alpha.16. The publication
+attestation records tag-object identity, commit and asset digests.
+
+Verification for this cut: axisflow-core **123/123**; packaging **25/25**;
+FreeCAD 1.1.4 hidden GUI palette_editor **7/7**, levels_ui **7/7**,
+change_attributes **14/14**, layer_recovery **25/25**. FreeCAD 26.3 targeted
+Keep RGB passed and the 19 legacy applicable recovery cases passed; the newer
+fast A→B→A hidden-document-switch case remains unconfirmed on 26.3. The
+alpha.16 installer smoke upgraded 1.1 from alpha.15, then installed 26.3
+beside it and removed only 26.3 while the 1.1 state, shortcut and files stayed
+intact. [Release notes](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.16).
 
 ## Alpha.15 published release — 18 December 2026
 
