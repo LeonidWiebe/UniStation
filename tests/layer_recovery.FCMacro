@@ -756,6 +756,37 @@ try:
     assert layer_recovery_gui._controller is None
     passed()
 
+    case = "closing and reusing a document name cancels the old wait"
+    recovery_mode(preferences.ASK)
+    doc = fresh("ReuseName", undo=1)
+    old_line = line(0)
+    write_saved_appearance(old_line, SavedAppearance((9, 1, 2), "Dashed", 3))
+    paint(doc, old_line, (255, 0, 0), "Solid", 1)
+    doc.openTransaction("held")
+    old_line.Label = "held"
+    assert doc.HasPendingTransaction
+    enter()
+    wait_events(30)
+    assert controller().dialog is None and doc.HasPendingTransaction
+    old_name = doc.Name
+    App.closeDocument(old_name)
+    replacement = App.newDocument(old_name)
+    doc = replacement
+    assert doc.Name == old_name
+    doc.UndoMode = 1
+    replacement_line = line(0)
+    write_saved_appearance(replacement_line, SavedAppearance((3, 4, 5), "Dotted", 2))
+    paint(doc, replacement_line, (0, 0, 255), "Solid", 1)
+    enter()
+    wait_events(50)
+    choice = controller().dialog
+    assert choice is not None and controller().plan_document is doc
+    assert controller().plan.document_name == old_name
+    choice.keep.click()
+    wait_events(30)
+    assert palette.displayed_rgb(replacement_line) == (0, 0, 255)
+    passed()
+
     report["status"] = "passed"
 except Exception:
     report["cases"].append({"name": case, "status": "failed", "error": traceback.format_exc()})

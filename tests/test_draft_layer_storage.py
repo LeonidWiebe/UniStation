@@ -280,6 +280,40 @@ class DraftLayerStorageTests(unittest.TestCase):
         self.assertIn("view restore failed", str(caught.exception))
         self.assertEqual(document.opened, [])
 
+    def test_active_level_restores_existing_settings_after_failed_write(self):
+        for undo_mode in (0, 1):
+            with self.subTest(undo_mode=undo_mode):
+                class FailingSettings(Obj):
+                    def __setattr__(self, name, value):
+                        if (name == attributes.ACTIVE_LEVEL
+                                and object.__getattribute__(self, "_fail_active_level")):
+                            object.__setattr__(self, "_fail_active_level", False)
+                            super().__setattr__(name, value)
+                            raise RuntimeError("after active level write")
+                        return super().__setattr__(name, value)
+
+                settings = FailingSettings("UstnActiveAttributes")
+                object.__setattr__(settings, "_fail_active_level", False)
+                settings.addProperty("App::PropertyString", attributes.ACTIVE_LEVEL, "UniStation", "", locked=True)
+                settings.UstnActiveLevelId = "old-layer"
+                object.__setattr__(settings, "_fail_active_level", True)
+                document = OwnedDocument(undo=undo_mode)
+                document.getObject = lambda name: settings if name == settings.Name else None
+                records = (SimpleNamespace(identifier="old-layer"), SimpleNamespace(identifier="new-layer"))
+                with (
+                    mock.patch.object(attributes, "same_document"),
+                    mock.patch.object(attributes, "settings_object", return_value=settings),
+                    mock.patch.object(attributes, "level_choices",
+                                      return_value=(records, SimpleNamespace(identifier="old-layer"))),
+                ):
+                    with self.assertRaises(RuntimeError) as caught:
+                        attributes.set_active_level(document, "new-layer")
+                self.assertEqual(str(caught.exception), "after active level write")
+                self.assertEqual(settings.UstnActiveLevelId, "old-layer")
+                self.assertIn(attributes.ACTIVE_LEVEL, settings._dynamic_locks)
+                self.assertEqual(document.aborted, undo_mode)
+                self.assertFalse(document.HasPendingTransaction)
+
     def test_layer_snapshot_keeps_model_and_view_properties_separate(self):
         visual = SimpleNamespace(
             Proxy=ViewProviderLayer(), PropertiesList=("LineColor", "DrawStyle", "LineWidth"),

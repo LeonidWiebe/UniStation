@@ -280,6 +280,59 @@ try:
     assert palette.displayed_rgb(second) == before_rgb[1]
     atomic.redo()
     assert palette.displayed_rgb(second) == (41, 52, 63)
+    passed()
+
+    case = "palette replacement restores an updated managed layer"
+    from unistation import attributes, levels
+    from unistation.draft_layer_storage import read_layer, write_layer
+    layer_doc = App.newDocument("PaletteLayerAtomic")
+    layer_doc_name = layer_doc.Name
+    extra_documents.add(layer_doc_name)
+    layer_doc.UndoMode = 1
+    App.setActiveDocument(layer_doc_name)
+    base_colors = palette.builtin_colors()
+    palette.replace_palette(layer_doc, base_colors)
+    managed = Draft.make_layer("PaletteManaged")
+    member = Draft.make_line(App.Vector(0, 0, 0), App.Vector(10, 0, 0))
+    layer_doc.recompute()
+    write_layer(managed, color_index=4, weight_index=2, line_style="Dashed",
+                line_color=tuple(base_colors[4]), line_width=3.0)
+    attributes.set_element_level_sources(member, attributes.COLOR_SOURCE)
+    levels.assign_elements(layer_doc, levels.read_table(layer_doc), [member], managed.Name)
+    layer_doc.recompute()
+    before_record = read_layer(managed)
+    before_view = tuple(managed.ViewObject.LineColor)
+    before_rgb = palette.displayed_rgb(member)
+    updated_layer_colors = list(base_colors)
+    updated_layer_colors[4] = (41, 52, 63)
+    for undo_mode in (1, 0):
+        layer_doc.UndoMode = undo_mode
+        assert layer_doc.UndoMode == undo_mode
+        with patch.object(palette, "_repaint_document_colors",
+                          side_effect=RuntimeError("stop-layer-replace")):
+            try:
+                palette.replace_palette(layer_doc, updated_layer_colors)
+            except RuntimeError as exc:
+                assert str(exc) == "stop-layer-replace"
+            else:
+                raise AssertionError("palette replacement continued after layer update")
+        assert palette.colors_for_display(layer_doc)[1] == tuple(base_colors)
+        assert read_layer(managed) == before_record
+        assert tuple(managed.ViewObject.LineColor) == before_view
+        assert palette.displayed_rgb(member) == before_rgb
+        assert not layer_doc.HasPendingTransaction
+    layer_doc.UndoMode = 1
+    undo = layer_doc.UndoCount
+    palette.replace_palette(layer_doc, updated_layer_colors)
+    assert layer_doc.UndoCount == undo + 1
+    assert palette.displayed_rgb(member) == (41, 52, 63)
+    layer_doc.undo()
+    assert palette.displayed_rgb(member) == before_rgb
+    layer_doc.redo()
+    assert palette.displayed_rgb(member) == (41, 52, 63)
+    extra_documents.discard(layer_doc_name)
+    App.closeDocument(layer_doc_name)
+    App.setActiveDocument(doc.Name)
     extra_documents.discard(neighbor.Name)
     App.closeDocument(neighbor.Name)
     extra_documents.discard(atomic.Name)
