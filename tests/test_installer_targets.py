@@ -150,6 +150,14 @@ class ParserTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 BUILDER.load_common_config(root)
 
+    def test_makensis_reads_utf8_scripts(self):
+        completed = SimpleNamespace(returncode=0, stdout='ok', stderr='')
+        with mock.patch.object(BUILDER.subprocess, "run", return_value=completed) as run:
+            BUILDER.run_makensis(Path("makensis.exe"), Path("script.nsi"), {}, Path("."))
+        command = run.call_args.args[0]
+        self.assertIn("/INPUTCHARSET", command)
+        self.assertEqual(command[command.index("/INPUTCHARSET") + 1], "UTF8")
+
     def test_makensis_pin_and_bundled_installation_version_are_checked(self):
         config = json.loads((ROOT / 'packaging/installer/config.json').read_text(encoding='utf-8'))
         with tempfile.TemporaryDirectory(prefix='ustn-makensis-') as name:

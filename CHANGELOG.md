@@ -1,5 +1,18 @@
 # Changes
 
+## v0.1.0-alpha.17 — Windows prerelease, 2026-12-18
+
+- Fix installer language rendering: NSIS now reads the UTF-8 scripts and
+  included `.nsh` files with `/INPUTCHARSET UTF8`. Previously custom Russian
+  `LangString` values were decoded as the system ANSI code page (visible as
+  mojibake), while built-in MUI translations stayed correct.
+- The same fix applies to both target installers and to the native launcher
+  compiler invocation. No user data, installer identities or AxisFlow pins
+  changed.
+- Verification: packaging tests 26/26; both alpha.17 installers are rebuilt
+  from a clean commit; installer smoke and payload comparison are recorded in
+  the release notes and docs.
+
 ## v0.1.0-alpha.16 — Windows prerelease, 2026-12-18
 
 - Ownership-safe rollback: snapshots and created-object lists retain verified

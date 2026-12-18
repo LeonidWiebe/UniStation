@@ -1,6 +1,6 @@
 # Current status — 18 December 2026
 
-Alpha.16 is the published Windows prerelease. It contains the accepted
+Alpha.17 is the published Windows prerelease. It contains the accepted
 FIX-002/003 work, native Draft layers, task-dialog ownership changes, G4
 document-close fixes, and the stabilized attribute/palette/Draft appearance
 recovery changes. [Download and artifact identities](distribution.md) ·
@@ -53,7 +53,7 @@ profiles. Alpha.14, alpha.12 and earlier artifacts remain unchanged.
 - Earlier G0–G4 checks retain their recorded scope. G4 passed six real-input
   scenarios on both targets. The cause of the earlier 1.1.4 crash with the
   original AxisFlow remains open.
-- Alpha.16 installer smoke upgraded the local 1.1 alpha.15 install, then
+- Alpha.17 installer smoke upgraded the local 1.1 alpha.15 install, then
   installed 26.3 beside it in an isolated Mod and removed only 26.3; the 1.1
   state, shortcut, uninstall entry and files stayed intact.
 - These are targeted checks, not a complete regression across every FreeCAD

@@ -2,14 +2,14 @@
 
 ## Windows installer — recommended
 
-Alpha.16 provides two per-user setups for Windows x64. Choose the one matching
+Alpha.17 provides two per-user setups for Windows x64. Choose the one matching
 the installed FreeCAD; FreeCAD is not bundled and must be installed separately.
 The [installer guide](installer.md) lists the detected version, Python ABI and
 AxisFlow pins; [distribution](distribution.md) records artifact identities.
 
-- [Alpha.16 setup for FreeCAD 1.1.1–1.1.4 / Python 3.11](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.16/UniStation-0.1.0-alpha.16-win64-fc1.1-setup.exe)
-- [Alpha.16 setup for FreeCAD 26.3.0 revision 20261203 / Python 3.13](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.16/UniStation-0.1.0-alpha.16-win64-fc26.3-setup.exe)
-- [Release notes and checksums](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.16)
+- [Alpha.17 setup for FreeCAD 1.1.1–1.1.4 / Python 3.11](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.17/UniStation-0.1.0-alpha.17-win64-fc1.1-setup.exe)
+- [Alpha.17 setup for FreeCAD 26.3.0 revision 20261203 / Python 3.13](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.17/UniStation-0.1.0-alpha.17-win64-fc26.3-setup.exe)
+- [Release notes and checksums](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.17)
 
 Close FreeCAD and run setup under the same Windows account used for CAD work.
 Confirm the detected `FreeCAD.exe` or browse to it. Select UniStation, AxisFlow
@@ -26,7 +26,7 @@ guarantee for arbitrary ABI combinations. EXEs are unsigned. Targeted checks
 and the installer smoke (1.1 upgrade from alpha.14, 26.3 installed beside it
 and removed while 1.1 stayed intact) are recorded in [testing](testing.md) and
 [distribution](distribution.md). An installed-shortcut GUI launch and forced
-failure recovery were not rerun for alpha.16.
+failure recovery were not rerun for alpha.17.
 
 ## Upgrade and removal
 
@@ -72,7 +72,7 @@ is documented in [alpha.2 release notes](release-v0.1.0-alpha.2.md).
 
 ## По-русски
 
-Alpha.16 предлагает два установщика Windows x64: для FreeCAD 1.1.1–1.1.4
+Alpha.17 предлагает два установщика Windows x64: для FreeCAD 1.1.1–1.1.4
 (Python 3.11) и для FreeCAD 26.3.0 ревизии 20261203 (Python 3.13). Закройте
 FreeCAD, запустите подходящий EXE под той же учётной записью Windows,
 подтвердите найденный `FreeCAD.exe` и выберите родительский каталог Mod.

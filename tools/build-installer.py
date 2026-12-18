@@ -897,7 +897,7 @@ def write_verified_output(output, groups, extras):
 
 
 def run_makensis(makensis, script, definitions, cwd):
-    command = [str(makensis), '/V2']
+    command = [str(makensis), '/V2', '/INPUTCHARSET', 'UTF8']
     command.extend('/D' + name + '=' + str(value) for name, value in definitions.items())
     command.append(str(script))
     result = subprocess.run(

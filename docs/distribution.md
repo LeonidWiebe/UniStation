@@ -1,5 +1,13 @@
 # Distribution
 
+## Alpha.17 published release — 18 December 2026
+
+`v0.1.0-alpha.17` is the installer-language correction release. It carries
+no runtime/source changes other than the NSIS input-encoding fix and its tests.
+It is built from the clean tagged release commit; both installers, source ZIP,
+BUILD-MANIFEST files, checksums and PUBLISH-ATTESTATION.json are attached to
+the tagged release. Exact hashes are recorded in the main-branch follow-up.
+
 ## Alpha.16 published release — 18 December 2026
 
 `v0.1.0-alpha.16` contains the audit-remediation changes for ownership-safe

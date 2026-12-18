@@ -1,16 +1,16 @@
 # UniStation
 
-## Windows prerelease alpha.16 — 18 December 2026
+## Windows prerelease alpha.17 — 18 December 2026
 
 Two Windows x64 installers are published: one for FreeCAD 1.1.1–1.1.4 and one
 for FreeCAD 26.3.0 revision 20261203. They share the same UniStation sources
-and use separately pinned AxisFlow builds. The alpha.16 sources include native
+and use separately pinned AxisFlow builds. The alpha.17 sources include native
 Draft layers, FIX-002/003, the G4 document-close fixes, atomic attribute/
 palette write recovery and the stabilized Draft appearance recovery. Earlier alpha.12 and local alpha.13 installers remain unchanged.
 
-**[Download alpha.16 for FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.16/UniStation-0.1.0-alpha.16-win64-fc1.1-setup.exe)** ·
-**[Download alpha.16 for FreeCAD 26.3.0](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.16/UniStation-0.1.0-alpha.16-win64-fc26.3-setup.exe)** ·
-[Release notes](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.16).
+**[Download alpha.17 for FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.17/UniStation-0.1.0-alpha.17-win64-fc1.1-setup.exe)** ·
+**[Download alpha.17 for FreeCAD 26.3.0](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.17/UniStation-0.1.0-alpha.17-win64-fc26.3-setup.exe)** ·
+[Release notes](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.17).
 
 G4 passed all six real-input scenarios on Windows for FreeCAD 1.1.4 and
 26.3.0 in the recorded targeted scope. The audit-remediation allowlist passed 123/123, packaging passed 24/24, and
