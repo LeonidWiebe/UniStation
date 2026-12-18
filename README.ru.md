@@ -1,16 +1,16 @@
 # UniStation
 
-## Windows-пререлиз alpha.14 — 18 декабря 2026
+## Windows-пререлиз alpha.15 — 18 декабря 2026
 
 Опубликованы два установщика Windows x64: для FreeCAD 1.1.1–1.1.4 и для
 FreeCAD 26.3.0 ревизии 20261203. Они используют одни исходники UniStation и
-отдельно закреплённые сборки AxisFlow. Исходники alpha.14 включают native
-Draft Layer, FIX-002/003, исправления G4 для закрытия документов и приведённый
-в порядок каталог unit-тестов. Прежние alpha.12 и локальный alpha.13 не изменены.
+отдельно закреплённые сборки AxisFlow. Исходники alpha.15 включают native
+Draft Layer, FIX-002/003, исправления G4 для закрытия документов, атомарное
+восстановление атрибутов/палитры и стабилизированное восстановление после Draft. Прежние alpha.12 и локальный alpha.13 не изменены.
 
-**[Скачать alpha.14 для FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-win64-fc1.1-setup.exe)** ·
-**[Скачать alpha.14 для FreeCAD 26.3.0](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-win64-fc26.3-setup.exe)** ·
-[Описание выпуска](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.14).
+**[Скачать alpha.15 для FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.15/UniStation-0.1.0-alpha.15-win64-fc1.1-setup.exe)** ·
+**[Скачать alpha.15 для FreeCAD 26.3.0](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.15/UniStation-0.1.0-alpha.15-win64-fc26.3-setup.exe)** ·
+[Описание выпуска](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.15).
 
 G4 прошёл все шесть сценариев реального ввода в Windows для FreeCAD 1.1.4 и
 26.3.0 в зафиксированном целевом объёме. Allowlist unit-тестов — 107/107,

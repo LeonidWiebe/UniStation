@@ -1,13 +1,14 @@
 # Current status — 18 December 2026
 
-The alpha.14 Windows prerelease contains the accepted FIX-002/003 work, native
-Draft layers, task-dialog ownership changes and the G4 document-close fixes.
+The alpha.15 Windows prerelease contains the accepted FIX-002/003 work, native
+Draft layers, task-dialog ownership changes, the G4 document-close fixes and
+the stabilized attribute/palette/Draft recovery changes.
 Two installers are built from the same sources for FreeCAD 1.1.1–1.1.4 and
 26.3.0 revision 20261203; their AxisFlow builds and installation identities are
 separate. Previous alpha.12 and local alpha.13 artifacts are unchanged.
 [Source/installer matrix](distribution.md).
 
-Alpha.14 is the published prerelease. It includes Line continuation, exact
+Alpha.15 is the published prerelease. It includes Line continuation, exact
 circular Wire segments, toolbar-width restoration, FreeCAD/Windows icons and
 updated uninstall behavior.
 
@@ -73,7 +74,7 @@ and TEST-003/004. [Layer workflow acceptance](testing.md) ·
 | Reset / key-in | Corrected right-click Reset has no separate complete acceptance; earlier coordinate-entry/focus scenarios remain open. AxisFlow is primary point input. |
 | Palette / Locate | Earlier Undo/failure/read-only, JSON validation and compound-click observations remain recorded; publication does not establish their resolution. |
 | TEST-003/004 | Earlier accepted source fixes: unit results were 77/77 and 9/9, with three targeted Qt scenarios passing. These are historical targeted results, not a fresh full run of main. |
-| Installation | Alpha.14 has separate Windows installers for 1.1 and 26.3 with target-specific pins. Installer execution, upgrade/coexistence and forced failure recovery require their own checks; the EXEs are unsigned. Addon Manager delivery remains a future step. |
+| Installation | Alpha.15 has separate Windows installers for 1.1 and 26.3 with target-specific pins; installation, coexistence and rollback limits are recorded in the release notes. The EXEs are unsigned. Addon Manager delivery remains a future step. |
 
 FIX-002 adds support for eligible objects in ordinary FreeCAD groups, including
 objects that also belong to a Draft Layer. The working checkout passed targeted

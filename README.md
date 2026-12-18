@@ -1,20 +1,20 @@
 # UniStation
 
-## Windows prerelease alpha.14 — 18 December 2026
+## Windows prerelease alpha.15 — 18 December 2026
 
 Two Windows x64 installers are published: one for FreeCAD 1.1.1–1.1.4 and one
 for FreeCAD 26.3.0 revision 20261203. They share the same UniStation sources
-and use separately pinned AxisFlow builds. The alpha.14 sources include native
-Draft layers, FIX-002/003, the G4 document-close fixes and the repaired unit
-test scope. Earlier alpha.12 and local alpha.13 installers remain unchanged.
+and use separately pinned AxisFlow builds. The alpha.15 sources include native
+Draft layers, FIX-002/003, the G4 document-close fixes, atomic attribute/
+palette write recovery and the stabilized Draft appearance recovery. Earlier alpha.12 and local alpha.13 installers remain unchanged.
 
-**[Download alpha.14 for FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-win64-fc1.1-setup.exe)** ·
-**[Download alpha.14 for FreeCAD 26.3.0](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.14/UniStation-0.1.0-alpha.14-win64-fc26.3-setup.exe)** ·
-[Release notes](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.14).
+**[Download alpha.15 for FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.15/UniStation-0.1.0-alpha.15-win64-fc1.1-setup.exe)** ·
+**[Download alpha.15 for FreeCAD 26.3.0](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.15/UniStation-0.1.0-alpha.15-win64-fc26.3-setup.exe)** ·
+[Release notes](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.15).
 
 G4 passed all six real-input scenarios on Windows for FreeCAD 1.1.4 and
-26.3.0 in the recorded targeted scope. The unit allowlist passed 107/107 and
-packaging checks passed 24/24. These are targeted results, not a claim of
+26.3.0 in the recorded targeted scope. The stabilization allowlist passed 119/119, packaging passed 24/24, and the
+updated hidden-GUI stabilization suites passed on 1.1.4 and targeted cases on 26.3. These are targeted results, not a claim of
 complete regression across every FreeCAD build or arbitrary ABI combination.
 [Testing](docs/testing.md).
 

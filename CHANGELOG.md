@@ -1,5 +1,25 @@
 # Changes
 
+## v0.1.0-alpha.15 — Windows prerelease, 2026-12-18
+
+- Stabilize attribute and palette writes: verified snapshots now cover both
+  Undo modes; compensation runs after an aborted transaction because FreeCAD
+  1.1.4 can leave dynamic color properties behind. Active level, style, weight,
+  palette replacement and managed layer restoration are covered by targeted
+  tests in both Undo modes where applicable.
+- Keep RGB preserves the visible color through membership changes; native and
+  indexed attributes are resolved independently for preview and creation.
+- Draft appearance recovery waits for foreign dialogs/input/transactions with
+  a bounded timer, rejects stale plans, and never auto-writes after an
+  unreadable transaction. Closing/reusing a document or detaching the
+  controller cancels the wait; returning to an earlier document is a fresh
+  entry.
+- Verification: axisflow-core 119/119; FreeCAD 1.1.4 hidden GUI
+  palette_editor 6/6, levels_ui 7/7, change_attributes 14/14,
+  layer_recovery 24/24. FreeCAD 26.3 targeted Keep RGB passed and adapted
+  layer_recovery passed 19/19 applicable cases (two legacy Undo-off cases
+  are not applicable there). These are targeted checks, not full regression.
+
 ## v0.1.0-alpha.14 — Windows prerelease, 2026-12-18
 
 - Publish two Windows x64 installers from the same sources: FreeCAD 1.1.1–1.1.4
