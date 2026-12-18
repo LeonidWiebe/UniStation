@@ -245,7 +245,7 @@ isolated profiles. The alpha.14 release remains unchanged.
 
 - `axisflow-core` on system Python 3.11.13: **118/118 OK**.
 - FreeCAD 1.1.4 hidden GUI, current checkout: `palette_editor` **5/5**,
-  `levels_ui` **7/7**, `change_attributes` **13/13**, `layer_recovery` **21/21**.
+  `levels_ui` **7/7**, `change_attributes` **14/14**, `layer_recovery` **23/23**.
 - FreeCAD 26.3.0 hidden GUI: a targeted Keep RGB scenario passed (ByLayer
   sources, two different visible colors, style/width preserved, save/reopen);
   an adapted `layer_recovery` run passed **19/19 applicable cases**. Two
@@ -260,6 +260,11 @@ isolated profiles. The alpha.14 release remains unchanged.
   Compensation now uses the verified snapshot for both Undo modes and is also
   run after `abortTransaction`. This is covered by the passing palette and
   attribute runs.
+- Residual stabilization checks: `layer_recovery` additionally covers
+  returning to A after B was only scheduled, and detach while a transaction is
+  pending. `change_attributes` covers a drawing preview with all resolved
+  values absent, then native layer -> indexed layer -> native layer while the
+  Line command stays active.
 - These are targeted hidden-GUI runs, not a complete regression or an ABI
   guarantee. The profile and command records are under
   `C:/projects/ustation/tmp/test-runs/STABILIZATION-001-gui-*`.

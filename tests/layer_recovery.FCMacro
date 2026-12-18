@@ -710,6 +710,52 @@ try:
     assert not doc.HasPendingTransaction
     passed()
 
+    case = "returning to A after B was only scheduled is a fresh entry"
+    recovery_mode(preferences.ASK)
+    doc = fresh("ReturnA", undo=0)
+    returned = line(0)
+    write_saved_appearance(returned, SavedAppearance((6, 5, 4), "Dashed", 3))
+    paint(doc, returned, (255, 0, 0), "Solid", 1)
+    enter()
+    wait_events(50)
+    first_choice = controller().dialog
+    assert first_choice is not None and first_choice.isVisible()
+    first_choice.keep.click()
+    wait_events(30)
+    assert controller().dialog is None
+    other = App.newDocument("ReturnB")
+    other.UndoMode = 1
+    App.setActiveDocument(other.Name)
+    App.setActiveDocument(doc.Name)
+    wait_events(80)
+    second_choice = controller().dialog
+    assert second_choice is not None and second_choice is not first_choice
+    assert controller().plan.document_name == doc.Name
+    second_choice.keep.click()
+    wait_events(30)
+    App.closeDocument(other.Name)
+    passed()
+
+    case = "detach while a transaction is pending stops late recovery writes"
+    recovery_mode(preferences.AUTOMATIC)
+    doc = fresh("DetachWait", undo=1)
+    detached = line(0)
+    write_saved_appearance(detached, SavedAppearance((2, 3, 4), "Solid", 1))
+    paint(doc, detached, (255, 0, 0), "Solid", 1)
+    doc.openTransaction("held")
+    detached.Label = "held"
+    assert doc.HasPendingTransaction
+    enter()
+    wait_events(30)
+    assert doc.HasPendingTransaction
+    layer_recovery_gui.deactivate()
+    assert layer_recovery_gui._controller is None
+    doc.abortTransaction()
+    wait_events(400)
+    assert palette.displayed_rgb(detached) == (255, 0, 0)
+    assert layer_recovery_gui._controller is None
+    passed()
+
     report["status"] = "passed"
 except Exception:
     report["cases"].append({"name": case, "status": "failed", "error": traceback.format_exc()})

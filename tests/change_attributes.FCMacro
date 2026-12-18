@@ -566,6 +566,57 @@ try:
     assert palette.displayed_rgb(reopened_other) == (0, 1, 0)
     assert read_saved_appearance(reopened_other).color == (0, 1, 0)
     passed()
+
+    case = "drawing preview survives absent values and follows native/indexed layer changes"
+    from unistation import gui as geometry_gui
+    from unistation.draft_layer_storage import write_layer
+    preview = App.newDocument("PreviewAttributes")
+    preview_name = preview.Name
+    documents.add(preview_name)
+    preview.UndoMode = 1
+    App.setActiveDocument(preview_name)
+    attributes.set_active_color(preview, attributes.BY_LEVEL)
+    attributes.set_active_line_style(preview, attributes.BY_LEVEL)
+    attributes.set_active_line_weight(preview, attributes.BY_LEVEL)
+    geometry_gui.start("line")
+    try:
+        session = geometry_gui.drawing_session()
+        assert session is not None
+        backend = session.backend
+        assert backend.drawing and backend.preview_style is not None
+        assert backend.preview_style.linePattern.getValue() == geometry_gui._LINE_PATTERNS["Solid"]
+        assert backend.preview_style.lineWidth.getValue() == 1.0
+        native_preview = Draft.make_layer(
+            name="PreviewNative", line_color=(51 / 255.0, 102 / 255.0, 153 / 255.0),
+            line_width=4.5, draw_style="Dotted")
+        preview.recompute()
+        attributes.set_active_level(preview, native_preview.Name)
+        backend.refresh_active_attributes()
+        assert backend.active_color_index is None and backend.active_line_width is not None
+        assert backend.preview_style.linePattern.getValue() == geometry_gui._LINE_PATTERNS["Dotted"]
+        assert abs(backend.preview_style.lineWidth.getValue() - 4.5) < 1e-6
+        palette.replace_palette(preview, palette.builtin_colors())
+        indexed_preview = Draft.make_layer("PreviewIndexed")
+        preview.recompute()
+        write_layer(indexed_preview, color_index=4, weight_index=2, line_style="Dashed")
+        attributes.set_active_level(preview, indexed_preview.Name)
+        backend.refresh_active_attributes()
+        assert backend.active_color_index == 4 and backend.active_line_weight == 2
+        assert backend.preview_style.linePattern.getValue() == geometry_gui._LINE_PATTERNS["Dashed"]
+        widths = line_weights.widths_for_display(preview)[1]
+        assert abs(backend.preview_style.lineWidth.getValue() - float(widths[2])) < 1e-6
+        attributes.set_active_level(preview, native_preview.Name)
+        backend.refresh_active_attributes()
+        assert backend.active_color_index is None and backend.active_line_weight is None
+        assert backend.preview_style.linePattern.getValue() == geometry_gui._LINE_PATTERNS["Dotted"]
+        assert abs(backend.preview_style.lineWidth.getValue() - 4.5) < 1e-6
+        passed()
+    finally:
+        geometry_gui.cancel()
+        if preview_name in App.listDocuments():
+            App.closeDocument(preview_name)
+        documents.discard(preview_name)
+        App.setActiveDocument(doc.Name)
     report["status"] = "passed"
 except Exception:
     report["cases"].append({"name": case, "status": "failed", "error": traceback.format_exc()})
