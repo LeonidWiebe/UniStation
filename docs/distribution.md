@@ -2,11 +2,28 @@
 
 ## Alpha.17 published release — 18 December 2026
 
-`v0.1.0-alpha.17` is the installer-language correction release. It carries
-no runtime/source changes other than the NSIS input-encoding fix and its tests.
-It is built from the clean tagged release commit; both installers, source ZIP,
-BUILD-MANIFEST files, checksums and PUBLISH-ATTESTATION.json are attached to
-the tagged release. Exact hashes are recorded in the main-branch follow-up.
+`v0.1.0-alpha.17` is the installer-language correction release. It fixes NSIS
+input decoding with `/INPUTCHARSET UTF8` for both installers and the native
+launcher; previously custom Russian `LangString` values appeared as mojibake
+while built-in MUI translations stayed correct. It was built from clean commit
+`d0bbd24dec7c65c663e9a25e0cd83706b8c2430a`; annotated tag object
+`4eea4f07a703bc7f600491bf5ae78c6516a6971c`. Alpha.16 and earlier artifacts
+are unchanged.
+
+| Asset | SHA-256 | Size |
+| --- | --- | --- |
+| [Windows setup for FreeCAD 1.1.1–1.1.4](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.17/UniStation-0.1.0-alpha.17-win64-fc1.1-setup.exe) | `5b0f8d74b613359417bc14d28f28970b04f6cd4d227b773d28dc51976193b73b` | 3 750 366 |
+| [Windows setup for FreeCAD 26.3.0 rev 20261203](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.17/UniStation-0.1.0-alpha.17-win64-fc26.3-setup.exe) | `8ad8a89ffdb565dc6d54d9af047956b6004f8f4c3f96ebf2eb289c1d41f5225e` | 3 898 972 |
+| [Source ZIP](https://github.com/LeonidWiebe/UniStation/releases/download/v0.1.0-alpha.17/UniStation-0.1.0-alpha.17-source.zip) | `87975e73af8688aaaf7bb4af5df249b8ec88cb87b521f149cba3ec12d08b01a5` | 563 197 |
+| PUBLISH-ATTESTATION.json | `265a8a0d2837c6707676434222d772f037984356a5626a7657ba3cad752dca01` | 1 797 |
+
+The release also carries each target's BUILD-MANIFEST.json, `.exe.sha256` and
+SHA256SUMS.txt. Both manifests record `provenance_kind=clean-commit`,
+`dirty=false` and the release commit. Packaging tests passed 26/26; installer
+smoke upgraded 1.1 from alpha.16 and installed/removed 26.3 beside it without
+changing 1.1. The UTF-8 fix is applied at compilation; a human visual pass of
+the corrected wizard screens was not part of the automated smoke.
+[Release notes](https://github.com/LeonidWiebe/UniStation/releases/tag/v0.1.0-alpha.17).
 
 ## Alpha.16 published release — 18 December 2026
 
