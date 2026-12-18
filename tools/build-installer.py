@@ -1,10 +1,10 @@
-"""Prepare one pinned Windows target. Do not compile or run the installer.
+"""Prepare one pinned Windows target, or compile when installer.enabled is true.
 
-The common config supplies UniStation version, file version, scope, and the
-NSIS pin. Python, FreeCAD bounds, and AxisFlow inputs come from
-packaging/build-targets.json. While installer.enabled is false, only
---prepare-only is accepted. No FreeCAD process, AxisFlow import, or NSIS
-subprocess is started.
+--prepare-only returns before the compiler. An enabled target requires
+--makensis to name an existing file; that check is not a trusted hash, and
+the config NSIS pin is not runtime verification of the compiler. Target
+Python, FreeCAD bounds and AxisFlow inputs come from build-targets.json.
+No FreeCAD process or AxisFlow import is started.
 """
 import argparse
 import ast

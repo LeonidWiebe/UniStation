@@ -4,11 +4,13 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 import traceback
 from unittest.mock import patch
 
 import FreeCAD as App
 import FreeCADGui as Gui
+from PySide import QtCore
 
 
 run_dir = Path(os.environ["USTN_LAYER_RECOVERY_RUN"]).resolve()
@@ -24,6 +26,16 @@ doc = None
 
 def passed():
     report["cases"].append({"name": case, "status": "passed"})
+
+
+def wait_events(ms):
+    deadline = time.monotonic() + ms / 1000.0
+    while True:
+        remaining = max(0, int((deadline - time.monotonic()) * 1000))
+        QtCore.QCoreApplication.processEvents(QtCore.QEventLoop.AllEvents, min(25, remaining))
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.005)
 
 
 def close_all():
@@ -471,6 +483,134 @@ try:
     assert choice is not None
     choice.restore.click()
     assert palette.displayed_rgb(waiting) == (9, 8, 7)
+    passed()
+
+    case = "automatic mode waits out a foreign dialog and applies one fresh plan"
+    recovery_mode(preferences.AUTOMATIC)
+    doc = fresh("ForeignDialog", undo=0)
+    delayed = line(0)
+    write_saved_appearance(delayed, SavedAppearance((4, 5, 6), "Solid", 2))
+    paint(doc, delayed, (255, 0, 0), "Solid", 1)
+    with patch.object(layer_recovery_gui, "_busy", return_value="dialog"):
+        enter()
+        wait_events(20)
+        assert palette.displayed_rgb(delayed) == (255, 0, 0)
+        assert controller().dialog is None
+        assert controller().pending_plan is not None
+    wait_events(300)
+    assert palette.displayed_rgb(delayed) == (4, 5, 6)
+    assert not doc.HasPendingTransaction
+    passed()
+
+    case = "an open transaction is not restored automatically without a stable plan"
+    recovery_mode(preferences.AUTOMATIC)
+    doc = fresh("TransactionBusy", undo=1)
+    held_line = line(0)
+    write_saved_appearance(held_line, SavedAppearance((9, 8, 7), "Dotted", 2))
+    paint(doc, held_line, (255, 0, 0), "Dotted", 2)
+    doc.openTransaction("held")
+    held_line.ViewObject.LineColor = (0, 0, 1)
+    enter()
+    wait_events(20)
+    assert palette.displayed_rgb(held_line) == (0, 0, 1)
+    assert controller().dialog is None
+    doc.abortTransaction()
+    wait_events(300)
+    assert palette.displayed_rgb(held_line) == (255, 0, 0)
+    assert controller().dialog is None
+    assert not doc.HasPendingTransaction
+    passed()
+
+    case = "a transaction followed by a dialog does not authorize automatic write"
+    recovery_mode(preferences.AUTOMATIC)
+    doc = fresh("TransactionThenDialog", undo=1)
+    chained = line(0)
+    write_saved_appearance(chained, SavedAppearance((4, 5, 6), "Solid", 2))
+    paint(doc, chained, (255, 0, 0), "Solid", 1)
+    doc.openTransaction("held")
+    chained.Label = "held"
+    assert doc.HasPendingTransaction
+    enter()
+    wait_events(20)
+    doc.abortTransaction()
+    with patch.object(layer_recovery_gui, "_busy", return_value="dialog"):
+        wait_events(300)
+    wait_events(300)
+    assert palette.displayed_rgb(chained) == (255, 0, 0)
+    assert controller().dialog is None
+    passed()
+
+    case = "a changed view during the wait is not overwritten"
+    recovery_mode(preferences.AUTOMATIC)
+    doc = fresh("StaleWait", undo=0)
+    stale = line(0)
+    write_saved_appearance(stale, SavedAppearance((1, 2, 3), "Solid", 1))
+    paint(doc, stale, (255, 0, 0), "Solid", 1)
+    with patch.object(layer_recovery_gui, "_busy", return_value="dialog"):
+        enter()
+        wait_events(20)
+        stale.ViewObject.LineColor = palette._line_color((0, 0, 255))
+    wait_events(300)
+    assert palette.displayed_rgb(stale) == (0, 0, 255)
+    passed()
+
+    case = "the busy wait stops after its limit and does not write"
+    recovery_mode(preferences.AUTOMATIC)
+    doc = fresh("BusyLimit", undo=1)
+    limited = line(0)
+    write_saved_appearance(limited, SavedAppearance((7, 7, 7), "Solid", 1))
+    paint(doc, limited, (255, 0, 0), "Solid", 1)
+    doc.openTransaction("held")
+    limited.Label = "held"
+    assert doc.HasPendingTransaction
+    enter()
+    wait_events(20)
+    for _attempt in range(layer_recovery_gui._BUSY_LIMIT):
+        wait_events(300)
+    assert palette.displayed_rgb(limited) == (255, 0, 0)
+    assert not controller().timer.isActive()
+    doc.abortTransaction()
+    wait_events(300)
+    assert palette.displayed_rgb(limited) == (255, 0, 0)
+    passed()
+
+    case = "the question is shown once and refusal does not write"
+    recovery_mode(preferences.ASK)
+    doc = fresh("AskOnce", undo=0)
+    asked = line(0)
+    write_saved_appearance(asked, SavedAppearance((8, 0, 0), "Dashed", 3))
+    paint(doc, asked, (0, 0, 255), "Solid", 1)
+    enter()
+    wait_events(20)
+    question = controller().dialog
+    assert question is not None and question.isVisible()
+    controller().schedule(doc)
+    wait_events(300)
+    assert controller().dialog is question
+    question.keep.click()
+    wait_events(50)
+    assert controller().dialog is None
+    assert palette.displayed_rgb(asked) == (0, 0, 255)
+    passed()
+
+    case = "active input delays the question until input is released"
+    recovery_mode(preferences.ASK)
+    doc = fresh("ActiveInput", undo=0)
+    busy_line = line(0)
+    write_saved_appearance(busy_line, SavedAppearance((3, 0, 0), "Solid", 1))
+    paint(doc, busy_line, (0, 255, 0), "Solid", 1)
+    from unistation import gui as geometry_gui
+    with patch.object(geometry_gui, "active_input", return_value=object()):
+        enter()
+        wait_events(20)
+        assert controller().dialog is None
+        assert palette.displayed_rgb(busy_line) == (0, 255, 0)
+    wait_events(300)
+    question = controller().dialog
+    assert question is not None
+    question.reject()
+    assert palette.displayed_rgb(busy_line) == (0, 255, 0)
+    assert controller().dialog is None
     passed()
 
     case = "a clean Draft document gains no properties and no Undo step"

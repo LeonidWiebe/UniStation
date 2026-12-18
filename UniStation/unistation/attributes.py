@@ -89,17 +89,216 @@ def active_line_style(document):
     return BY_LEVEL if _saved_sources(obj) & STYLE_SOURCE else _saved_line_style(obj)
 
 
+class DrawingAttributes(tuple):
+    """Three-tuple ``(color_index, style, weight_index)`` plus native display values.
+
+    An index of 0 is real. ``None`` means that field has no index. ``color_rgb``
+    and ``line_width`` carry a native layer value. A missing style stays None.
+    Callers must not invent an index for either native value.
+    """
+
+    def __new__(cls, color_index, style, weight_index, color_rgb=None, line_width=None):
+        obj = super().__new__(cls, (color_index, style, weight_index))
+        obj.color_rgb = color_rgb
+        obj.line_width = line_width
+        return obj
+
+    @property
+    def color_index(self):
+        return self[0]
+
+    @property
+    def style(self):
+        return self[1]
+
+    @property
+    def weight_index(self):
+        return self[2]
+
+
+def level_color_swatch(level, colors):
+    """Display RGB for a layer. Index 0 is a real index, not a missing value."""
+    if level.color_index is None:
+        return None if level.line_color is None else tuple(level.line_color)
+    return tuple(colors[level.color_index])
+
+
+def level_style_swatch(level):
+    """A supported style name, or None when the native layer has no style."""
+    return None if level.line_style is None else LINE_STYLES[level.line_style]
+
+
+def level_weight_swatch(level, widths):
+    """Display width for an indexed or native layer."""
+    if level.weight_index is None:
+        return None if level.line_width is None else float(level.line_width)
+    return float(widths[level.weight_index])
+
+
 def drawing_snapshot(document):
-    """Resolve the active sources to concrete styles for preview and creation."""
-    index, _colors = color_snapshot(document)
-    weight, _widths = weight_snapshot(document)
+    """Resolve color, style and width independently for preview and creation."""
+    index, colors = color_snapshot(document)
+    weight, widths = weight_snapshot(document)
     style = active_line_style(document)
+    color_rgb = None if index == BY_LEVEL else tuple(colors[index])
+    line_width = None if weight == BY_LEVEL else float(widths[weight])
+    style_name = None if style == BY_LEVEL else style
     if BY_LEVEL in (index, style, weight):
         _records, selected = level_choices(document)
-        index = selected.color_index if index == BY_LEVEL else index
-        style = LINE_STYLES[selected.line_style] if style == BY_LEVEL else style
-        weight = selected.weight_index if weight == BY_LEVEL else weight
-    return index, style, weight
+        if index == BY_LEVEL:
+            color_rgb = level_color_swatch(selected, colors)
+            index = selected.color_index
+        if style == BY_LEVEL:
+            style_name = level_style_swatch(selected)
+        if weight == BY_LEVEL:
+            line_width = level_weight_swatch(selected, widths)
+            weight = selected.weight_index
+    return DrawingAttributes(index, style_name, weight, color_rgb, line_width)
+
+
+def note_failure(original, exc):
+    """Attach a compensation error without replacing the original failure."""
+    text = type(exc).__name__ + ": " + str(exc)
+    try:
+        original.add_note(text)
+    except Exception:
+        pass
+    # UI paths report the original exception with str(exc); Exception.add_note
+    # alone is not part of that text. Keep both forms visible.
+    try:
+        original.args = ((str(original) + "\n" + text,) + tuple(original.args[1:]))
+    except Exception:
+        pass
+
+
+def owned_change(document, title, change, snapshot, restore):
+    """One Undo transaction, or a snapshot and compensation when Undo is off.
+
+    The foreign-transaction check happens before ``snapshot`` and before any
+    write. Undo off does not call ``openTransaction``. Compensation receives
+    the original exception, records each failed step on it, and continues.
+    """
+    same_document(document)
+    if document.HasPendingTransaction:
+        raise PaletteError(tr("Finish the current task first."))
+    undo = bool(document.UndoMode)
+    # FreeCAD 1.1.4 can leave dynamic properties behind when a transaction is
+    # aborted. Keep the verified pre-change state for both modes; compensation
+    # is idempotent and is also run after abort for the undo branch.
+    state = snapshot()
+    if not undo:
+        try:
+            change()
+        except Exception as original:
+            if restore is not None:
+                try:
+                    restore(state, original)
+                except Exception as exc:
+                    note_failure(original, exc)
+            raise
+        return
+    # An exception from openTransaction does not establish ownership. Do not
+    # abort or compensate in that case.
+    document.openTransaction(title)
+    try:
+        change()
+    except Exception as original:
+        # Only abort a transaction that is still pending; it is ours because
+        # this path is synchronous and the foreign-transaction check ran
+        # before open. Abort is not a complete rollback for dynamic properties
+        # in FreeCAD 1.1.4, so always run compensation from the snapshot too.
+        if document.HasPendingTransaction:
+            try:
+                document.abortTransaction()
+            except Exception as exc:
+                note_failure(original, exc)
+        if restore is not None:
+            try:
+                restore(state, original)
+            except Exception as exc:
+                note_failure(original, exc)
+        raise
+    try:
+        document.commitTransaction()
+    except Exception as original:
+        # A commit can close the transaction and still raise. Abort only when
+        # it is still pending, and then repair anything left by the abort.
+        if document.HasPendingTransaction:
+            try:
+                document.abortTransaction()
+            except Exception as exc:
+                note_failure(original, exc)
+            if restore is not None:
+                try:
+                    restore(state, original)
+                except Exception as exc:
+                    note_failure(original, exc)
+        raise
+
+
+_SETTINGS_PROPERTIES = (SCHEMA, COLOR_INDEX, LINE_STYLE, LINE_WEIGHT, ACTIVE_LEVEL, LEVEL_SOURCES)
+
+
+def _capture_properties(obj, names):
+    from unistation.palette import _editor_mask
+
+    listed = set(obj.PropertiesList)
+    rows = []
+    for name in names:
+        if name not in listed:
+            rows.append((name, None))
+        else:
+            rows.append((name, (getattr(obj, name), _editor_mask(obj, name))))
+    return rows
+
+
+def _restore_property_rows(obj, rows, original):
+    for name, state in rows:
+        try:
+            if state is None:
+                if name in obj.PropertiesList:
+                    # Added properties can be LockDynamic. Unlock only the
+                    # property recorded as absent in this operation's snapshot.
+                    obj.setPropertyStatus(name, "-LockDynamic")
+                    obj.removeProperty(name)
+                    if name in obj.PropertiesList:
+                        raise PaletteError(tr('Could not change element attributes.'))
+                continue
+            if name not in obj.PropertiesList:
+                raise PaletteError(tr('Could not change element attributes.'))
+            value, mode = state
+            if getattr(obj, name) != value:
+                setattr(obj, name, value)
+            obj.setEditorMode(name, mode)
+        except Exception as exc:
+            note_failure(original, exc)
+
+
+def _settings_snapshot(document):
+    obj = settings_object(document)
+    if obj is None:
+        return None
+    return obj.Name, _capture_properties(obj, _SETTINGS_PROPERTIES)
+
+
+def _remove_named(document, names, original):
+    for name in reversed(tuple(names)):
+        try:
+            if document.getObject(name) is not None:
+                document.removeObject(name)
+        except Exception as exc:
+            note_failure(original, exc)
+
+
+def _restore_settings(document, state, created, original):
+    if state is not None:
+        try:
+            obj = document.getObject(state[0])
+            if obj is not None and obj.Name not in created:
+                _restore_property_rows(obj, state[1], original)
+        except Exception as exc:
+            note_failure(original, exc)
+    _remove_named(document, created, original)
 
 
 def active_level_sources(document):
@@ -245,21 +444,38 @@ def set_active_line_weight(document, index):
     if (current is not None and (inherited or (LINE_WEIGHT in current.PropertiesList and table is not None))
             and weight_snapshot(document)[0] == index):
         return
-    document.openTransaction(tr('UniStation: active line weight'))
-    try:
-        if current is None:
-            current = _create_settings(document)
+    created = []
+
+    def change():
+        obj = settings_object(document)
+        if obj is None:
+            obj = _create_settings(document, created)
         if not inherited:
-            if LINE_WEIGHT not in current.PropertiesList:
-                _add_line_weight(current)
-            line_weights.ensure_table_in_transaction(document)
-            setattr(current, LINE_WEIGHT, (index, 0, 31, 1))
-            current.setEditorMode(LINE_WEIGHT, 1)
-        _set_source(current, WEIGHT_SOURCE, inherited)
-        document.commitTransaction()
-    except Exception:
-        document.abortTransaction()
-        raise
+            if LINE_WEIGHT not in obj.PropertiesList:
+                _add_line_weight(obj)
+            line_weights.ensure_table_in_transaction(document, created)
+            setattr(obj, LINE_WEIGHT, (index, 0, 31, 1))
+            obj.setEditorMode(LINE_WEIGHT, 1)
+        _set_source(obj, WEIGHT_SOURCE, inherited)
+
+    def snapshot():
+        weights = None
+        if not inherited and line_weights.table_object(document) is None:
+            widths_for = line_weights.widths_for_display(document)
+            if widths_for[0] is None:
+                weights = line_weights.managed_weight_snapshot(document)
+        return _settings_snapshot(document), weights
+
+    def restore(state, original):
+        _settings, weights = state
+        if weights is not None:
+            try:
+                line_weights.restore_managed_weight_snapshot(document, weights, original)
+            except Exception as exc:
+                note_failure(original, exc)
+        _restore_settings(document, _settings, created, original)
+
+    owned_change(document, tr('UniStation: active line weight'), change, snapshot, restore)
 
 
 def set_active_line_style(document, style):
@@ -272,20 +488,24 @@ def set_active_line_style(document, style):
     if (current is not None and (inherited or LINE_STYLE in current.PropertiesList)
             and active_line_style(document) == style):
         return
-    document.openTransaction(tr('UniStation: active line style'))
-    try:
-        if current is None:
-            current = _create_settings(document)
+    created = []
+
+    def change():
+        obj = settings_object(document)
+        if obj is None:
+            obj = _create_settings(document, created)
         if not inherited:
-            if LINE_STYLE not in current.PropertiesList:
-                _add_line_style(current)
-            setattr(current, LINE_STYLE, style)
-            current.setEditorMode(LINE_STYLE, 1)
-        _set_source(current, STYLE_SOURCE, inherited)
-        document.commitTransaction()
-    except Exception:
-        document.abortTransaction()
-        raise
+            if LINE_STYLE not in obj.PropertiesList:
+                _add_line_style(obj)
+            setattr(obj, LINE_STYLE, style)
+            obj.setEditorMode(LINE_STYLE, 1)
+        _set_source(obj, STYLE_SOURCE, inherited)
+
+    def restore(state, original):
+        _restore_settings(document, state, created, original)
+
+    owned_change(document, tr('UniStation: active line style'), change,
+                 lambda: _settings_snapshot(document), restore)
 
 
 def apply_line_style_in_transaction(document, obj, style):
@@ -316,19 +536,23 @@ def set_active_color(document, index):
     current = settings_object(document)
     if current is not None and active_color_index(document) == index:
         return
-    document.openTransaction(tr('UniStation: active color'))
-    try:
-        if current is None:
-            current = _create_settings(document)
+    created = []
+
+    def change():
+        obj = settings_object(document)
+        if obj is None:
+            obj = _create_settings(document, created)
         if not inherited:
-            setattr(current, COLOR_INDEX, (index, 0, 255, 1))
-        _set_source(current, COLOR_SOURCE, inherited)
-        current.setEditorMode(SCHEMA, 1)
-        current.setEditorMode(COLOR_INDEX, 1)
-        document.commitTransaction()
-    except Exception:
-        document.abortTransaction()
-        raise
+            setattr(obj, COLOR_INDEX, (index, 0, 255, 1))
+        _set_source(obj, COLOR_SOURCE, inherited)
+        obj.setEditorMode(SCHEMA, 1)
+        obj.setEditorMode(COLOR_INDEX, 1)
+
+    def restore(state, original):
+        _restore_settings(document, state, created, original)
+
+    owned_change(document, tr('UniStation: active color'), change,
+                 lambda: _settings_snapshot(document), restore)
 
 
 def level_choices(document):
@@ -369,21 +593,22 @@ def set_active_level(document, identifier):
         return
     if not any(level.identifier == identifier for level in records):
         raise PaletteError(tr('The selected level is no longer available.'))
-    if document.HasPendingTransaction:
-        raise PaletteError(tr('Finish the current task first.'))
-    obj = settings_object(document)
-    document.openTransaction(tr('UniStation: active level'))
-    try:
+    created = []
+
+    def change():
+        obj = settings_object(document)
         if obj is None:
-            obj = _create_settings(document)
+            obj = _create_settings(document, created)
         if ACTIVE_LEVEL not in obj.PropertiesList:
             obj.addProperty("App::PropertyString", ACTIVE_LEVEL, GROUP, locked=True)
             obj.setEditorMode(ACTIVE_LEVEL, 1)
         setattr(obj, ACTIVE_LEVEL, identifier)
-        document.commitTransaction()
-    except Exception:
-        document.abortTransaction()
-        raise
+
+    def restore(state, original):
+        _restore_settings(document, state, created, original)
+
+    owned_change(document, tr('UniStation: active level'), change,
+                 lambda: _settings_snapshot(document), restore)
 
 
 def _is_by_level(value):
@@ -410,11 +635,13 @@ def _set_source(obj, bit, inherited):
     setattr(obj, LEVEL_SOURCES, updated)
 
 
-def _create_settings(document):
+def _create_settings(document, created=None):
     name = OBJECT_NAME
     if document.getObject(name) is not None:
         name = document.getUniqueObjectName(name)
     obj = document.addObject("App::FeaturePython", name)
+    if created is not None and obj is not None:
+        created.append(obj.Name)
     if obj is None or document.getObject(obj.Name) is not obj:
         raise PaletteError(tr('Could not save UniStation active attributes.'))
     AttributesProxy(obj)

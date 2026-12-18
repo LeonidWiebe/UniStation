@@ -560,7 +560,8 @@ class AttributesController(QtCore.QObject):
                     index, colors = attributes.color_snapshot(document)
                     if index == attributes.BY_LEVEL:
                         text = tip = tr('By level')
-                        rgb = colors[selected.color_index] if selected is not None else None
+                        rgb = (attributes.level_color_swatch(selected, colors)
+                               if selected is not None else None)
                     else:
                         text, rgb = str(index), colors[index]
                         tip = (tr('Active color of new elements: index %d, RGB %d, %d, %d.\nAvailable before or during drawing commands.') % (index, *rgb))
@@ -584,7 +585,8 @@ class AttributesController(QtCore.QObject):
                     style = attributes.active_line_style(document)
                     style_text = tr(STYLE_LABELS[style])
                     if style == attributes.BY_LEVEL:
-                        style = attributes.LINE_STYLES[selected.line_style] if selected is not None else None
+                        style = (attributes.level_style_swatch(selected)
+                                 if selected is not None else None)
                     style_tip = (tr('Active style of new elements: ') + style_text
                                  + tr('.\nAvailable before or during drawing commands.'))
                 except Exception as exc:
@@ -605,7 +607,8 @@ class AttributesController(QtCore.QObject):
                     index, widths = attributes.weight_snapshot(document)
                     if index == attributes.BY_LEVEL:
                         weight_text = weight_tip = tr('By level')
-                        width = widths[selected.weight_index] if selected is not None else None
+                        width = (attributes.level_weight_swatch(selected, widths)
+                                 if selected is not None else None)
                     else:
                         weight_text, width = str(index), widths[index]
                         weight_tip = (tr('Active line weight: index {0}, screen width {1:g} px.\nAvailable before or during drawing commands.').format(index, width))
@@ -651,13 +654,19 @@ class AttributesController(QtCore.QObject):
                     tooltip += "\n" + tr('Global display is off')
                 if level.locked:
                     tooltip += "\n" + tr('Locked level')
-                action.setToolTip(tooltip)
                 font = self.layer_menu.font()
                 font.setBold(level.identifier == selected.identifier)
                 action.setFont(font)
-                samples = (_color_icon(colors[level.color_index]),
-                           _line_style_icon(attributes.LINE_STYLES[level.line_style], palette, sample_width=36),
-                           weight_icon(widths[level.weight_index], palette, sample_width=36))
+                try:
+                    samples = (
+                        _color_icon(attributes.level_color_swatch(level, colors)),
+                        _line_style_icon(attributes.level_style_swatch(level), palette, sample_width=36),
+                        weight_icon(attributes.level_weight_swatch(level, widths), palette, sample_width=36),
+                    )
+                except (PaletteError, IndexError, KeyError, TypeError, ValueError) as sample_error:
+                    samples = (_damaged_icon(), _damaged_icon(), _damaged_icon())
+                    tooltip += "\n" + tr('Active color is unavailable: ') + str(sample_error)
+                action.setToolTip(tooltip)
                 row = LevelMenuRow(self.layer_menu, action, level.name, samples)
                 action.setDefaultWidget(row)
                 # QMenu hides before triggering the action, so the callback
@@ -910,12 +919,26 @@ def _line_style_icon(style, palette, sample_width=64):
     return QtGui.QIcon(pixmap)
 
 
-def _color_icon(rgb):
+def _damaged_icon():
     pixmap = QtGui.QPixmap(24, 24)
     pixmap.fill(QtCore.Qt.transparent)
     painter = QtGui.QPainter(pixmap)
     try:
-        painter.fillRect(2, 2, 20, 20, QtGui.QColor(*(rgb or (160, 160, 160))))
+        painter.setPen(QtGui.QColor("#8a3b12"))
+        painter.drawText(pixmap.rect(), QtCore.Qt.AlignCenter, "?")
+    finally:
+        painter.end()
+    return QtGui.QIcon(pixmap)
+
+
+def _color_icon(rgb):
+    pixmap = QtGui.QPixmap(24, 24)
+    pixmap.fill(QtCore.Qt.transparent)
+    if rgb is None:
+        return QtGui.QIcon(pixmap)
+    painter = QtGui.QPainter(pixmap)
+    try:
+        painter.fillRect(2, 2, 20, 20, QtGui.QColor(*rgb))
         painter.setPen(QtGui.QColor("#404040"))
         painter.drawRect(1, 1, 21, 21)
         painter.setPen(QtGui.QColor("#ffffff"))

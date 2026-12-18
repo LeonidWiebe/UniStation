@@ -95,7 +95,47 @@ def widths_for_display(document):
     return table, _validated_widths(getattr(table, WIDTHS))
 
 
-def ensure_table_in_transaction(document):
+def managed_weight_snapshot(document):
+    """Layer and element view state that creating the table rewrites."""
+    from unistation.draft_layer_storage import draft_type, read_layers
+    from unistation.levels import _layer_state, capture_element
+
+    layers = []
+    for record in read_layers(document):
+        layer = document.getObject(record.identifier)
+        if layer is not None:
+            layers.append((record.identifier, _layer_state(layer)))
+    elements = []
+    for obj in document.Objects:
+        if draft_type(obj) == "Layer" or getattr(obj, "ViewObject", None) is None:
+            continue
+        elements.append((obj.Name, capture_element(obj)))
+    return layers, elements
+
+
+def restore_managed_weight_snapshot(document, state, original):
+    """Restore layer state and views. One failed step does not stop the next."""
+    from unistation.attributes import note_failure
+    from unistation.levels import _restore_layer_state, restore_captured_view
+
+    layers, elements = state
+    for identifier, layer_state in layers:
+        try:
+            layer = document.getObject(identifier)
+            if layer is not None:
+                _restore_layer_state(layer, layer_state)
+        except Exception as exc:
+            note_failure(original, exc)
+    for name, capture in elements:
+        try:
+            obj = document.getObject(name)
+            if obj is not None:
+                restore_captured_view(obj, capture)
+        except Exception as exc:
+            note_failure(original, exc)
+
+
+def ensure_table_in_transaction(document, created=None):
     """Caller owns commit/abort. Never change existing table values."""
     table, widths = widths_for_display(document)
     if table is None:
@@ -103,6 +143,8 @@ def ensure_table_in_transaction(document):
         if document.getObject(name) is not None:
             name = document.getUniqueObjectName(name)
         table = document.addObject("App::FeaturePython", name)
+        if created is not None and table is not None:
+            created.append(table.Name)
         if table is None or document.getObject(table.Name) is not table:
             raise PaletteError(tr('Could not save the UniStation line weight table.'))
         LineWeightProxy(table)

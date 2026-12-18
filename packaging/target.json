@@ -29,14 +29,21 @@
   },
   "axisflow": {
     "version": "0.2.1",
-    "build_id": "theme_01",
-    "binary_sha256": "222678c61f86bb576160c8c939e394470abb2242449fc9d924ea44e9f580426e",
-    "source_commit": "7daa0ffd776eac559ed7468bec43911ec159adbb",
+    "build_id": "theme_01-lifecycle",
+    "binary_sha256": "f3929710ea803adda740acb99e5b29a7705fd020f8898d937497751f955d335b",
+    "source_commit": "c69b72882a05db094bffd1858a3d5fe0e1120a7d",
     "source_repository": "https://github.com/LeonidWiebe/AxisFlow",
-    "source_association": "Reconstructed from accepted build manifests: 29 C++ files, CMake and QRC match; no independent rebuild",
-    "build_environment": "FreeCAD 1.1.1 / MSVC 19.44 / Python 3.11.14",
+    "source_association": "1.1 installer pin from packaging/build-targets.json and the alpha.14 win64-fc1.1 build manifest. Not an independent rebuild.",
+    "build_environment": "Not re-recorded in this profile. Do not reuse the older theme_01 environment string.",
     "license": "LGPL-2.1-or-later",
-    "public_v0_2_1_binary_is_different": true
+    "public_v0_2_1_binary_is_different": true,
+    "historical_theme_01": {
+      "dated": "Earlier theme_01 snapshot used before the lifecycle backport. Not the alpha.14 installer module.",
+      "binary_sha256": "222678c61f86bb576160c8c939e394470abb2242449fc9d924ea44e9f580426e",
+      "source_commit": "7daa0ffd776eac559ed7468bec43911ec159adbb",
+      "build_environment": "FreeCAD 1.1.1 / MSVC 19.44 / Python 3.11.14",
+      "source_association": "Reconstructed from accepted build manifests: 29 C++ files, CMake and QRC match; no independent rebuild"
+    }
   },
   "licenses": {
     "UniStation": "GPL-3.0-only",
@@ -56,7 +63,7 @@
   },
   "installer_acceptance": {
     "alpha.11": "Manual check passed on 2026-11-24 in the recorded scope",
-    "alpha.12": "Fresh EXE installation/installed-feature smoke pending",
+    "alpha.12": "Installation, shortcut launch, and Line/Wire smoke passed on 2 December 2026 in the recorded scope. Not a new run.",
     "full_regression": false
   }
 }

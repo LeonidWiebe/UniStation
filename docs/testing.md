@@ -27,8 +27,9 @@ the queued cancellation; in 26.3 both document forms still existed. Both paths
 preserved the new owner. These results cover the four named lifecycle cases,
 not drawing geometry, gestures, Undo/Redo, full ABI, manual acceptance or full
 regression. Internal native callback/observer lists were not enumerated.
-G2 and later batches have not run. The probe remains separate from the
-`axisflow-core` filter; a repeat requires new GUI agreement and a new run id.
+G2, G3 and G4 have recorded results in the sections below. Those results are
+not a new run. The probe remains separate from the `axisflow-core` filter;
+a repeat requires new GUI agreement and a new run id.
 
 G2 case results were accepted on tested source `f839945`, with a documented
 log-review qualification for 26.3. In FreeCAD 1.1.4 the agreed targeted five
@@ -173,7 +174,10 @@ scope; individual steps and the environment were not listed. Full regression
 and every installed-feature scenario are not claimed. This documentation
 update did not repeat those runs.
 [Acceptance](#local-checkout-after-alpha12).
-Alpha.12 remains the published release.
+Alpha.12 remains an earlier published release. Alpha.14's two Windows setups
+and their recorded G4 scope are in [distribution](distribution.md). This page
+does not turn that record into a new smoke or a full regression. G3b on 26.3
+still cannot treat Undo as disabled: writing UndoMode=0 left Undo enabled.
 
 ## Prior targeted feature checks, 25 November 2026
 
@@ -233,3 +237,29 @@ The initial 12 December FIX-002 source merge used static syntax and content
 checks only; its earlier accepted runtime results retain their scope.
 The separate FIX-003 runs on that date are listed at the top of this page.
 Documentation/storage maintenance does not repeat either set of product tests.
+
+## Stabilization verification — 18 December 2026
+
+The stabilization changes were checked after the first review on clean
+isolated profiles. The alpha.14 release remains unchanged.
+
+- `axisflow-core` on system Python 3.11.13: **118/118 OK**.
+- FreeCAD 1.1.4 hidden GUI, current checkout: `palette_editor` **5/5**,
+  `levels_ui` **7/7**, `change_attributes` **13/13**, `layer_recovery` **21/21**.
+- FreeCAD 26.3.0 hidden GUI: a targeted Keep RGB scenario passed (ByLayer
+  sources, two different visible colors, style/width preserved, save/reopen);
+  an adapted `layer_recovery` run passed **19/19 applicable cases**. Two
+  legacy cases that require Undo to be actually disabled were omitted from the
+  adapted copy, because FreeCAD 26.3 keeps Undo enabled after `UndoMode=0`.
+- The runs exercised rollback after a failed second `assign_index`,
+  `release_rgb`, `replace_palette`, created settings and weight-table paths,
+  Keep RGB, recovery while a foreign dialog/input/transaction is busy, the
+  busy limit, stale-plan rejection and question cancellation.
+- During the 1.1.4 run, an aborted palette transaction left dynamic color
+  properties on the first element while the palette object disappeared.
+  Compensation now uses the verified snapshot for both Undo modes and is also
+  run after `abortTransaction`. This is covered by the passing palette and
+  attribute runs.
+- These are targeted hidden-GUI runs, not a complete regression or an ABI
+  guarantee. The profile and command records are under
+  `C:/projects/ustation/tmp/test-runs/STABILIZATION-001-gui-*`.

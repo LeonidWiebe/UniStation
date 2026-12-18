@@ -18,6 +18,7 @@ profile = run_dir / "profile"
 sys.dont_write_bytecode = True
 report = {"status": "failed", "freecad_version": list(App.Version()), "cases": []}
 doc = None
+extra_documents = set()
 case = "isolated hidden workbench and Edit Palette placement"
 
 
@@ -153,11 +154,145 @@ try:
     open_editor(check_export)
     assert not window.isVisible()
     passed()
+
+    case = "palette writes refuse a foreign transaction and roll back a partial change"
+    atomic = App.newDocument("PaletteAtomic")
+    extra_documents.add(atomic.Name)
+    atomic.UndoMode = 1
+    App.setActiveDocument(atomic.Name)
+    first = Draft.make_line(App.Vector(0, 0, 0), App.Vector(10, 0, 0))
+    second = Draft.make_line(App.Vector(0, 5, 0), App.Vector(10, 5, 0))
+    atomic.recompute()
+    neighbor = App.newDocument("PaletteNeighbor")
+    extra_documents.add(neighbor.Name)
+    neighbor.UndoMode = 1
+    kept = Draft.make_line(App.Vector(0, 0, 0), App.Vector(1, 0, 0))
+    App.setActiveDocument(atomic.Name)
+    neighbor_names = [obj.Name for obj in neighbor.Objects]
+    atomic.openTransaction("foreign")
+    first.Label = "foreign-change"
+    assert atomic.HasPendingTransaction
+    try:
+        palette.assign_index(atomic, [first], 4)
+    except palette.PaletteError:
+        pass
+    else:
+        raise AssertionError("a foreign transaction was written")
+    assert atomic.HasPendingTransaction
+    atomic.abortTransaction()
+    real_set = palette._set_index
+
+    def fail_second(obj, index, rgb):
+        if obj is second:
+            raise RuntimeError("stop-assign")
+        real_set(obj, index, rgb)
+
+    for undo_mode in (1, 0):
+        atomic.UndoMode = undo_mode
+        names = [obj.Name for obj in atomic.Objects]
+        with patch.object(palette, "_set_index", fail_second):
+            try:
+                palette.assign_index(atomic, [first, second], 4)
+            except RuntimeError as exc:
+                assert str(exc) == "stop-assign"
+            else:
+                raise AssertionError("assign continued")
+        assert [obj.Name for obj in atomic.Objects] == names
+        assert palette.classify_palettes(atomic) is None
+        assert not atomic.HasPendingTransaction
+        assert [obj.Name for obj in neighbor.Objects] == neighbor_names
+        assert neighbor.getObject(kept.Name) is kept
+        assert not neighbor.HasPendingTransaction
+    atomic.UndoMode = 1
+    undo = atomic.UndoCount
+    palette.assign_index(atomic, [first], 1)
+    assert atomic.UndoCount == undo + 1
+    assert not atomic.HasPendingTransaction
+    atomic.undo()
+    atomic.redo()
+
+    case = "direct RGB and palette replacement restore the first changed element"
+    palette.assign_index(atomic, [first, second], 4)
+    assert all(palette._color_mode(obj) == palette.MODE_INDEX for obj in (first, second))
+    real_direct = palette._set_direct
+
+    def fail_second_direct(obj):
+        if obj is second:
+            raise RuntimeError("stop-release")
+        return real_direct(obj)
+
+    for undo_mode in (1, 0):
+        atomic.UndoMode = undo_mode
+        assert atomic.UndoMode == undo_mode
+        before_modes = [(palette._color_mode(obj), palette._require_index(obj),
+                         tuple(obj.ViewObject.LineColor)[:3]) for obj in (first, second)]
+        with patch.object(palette, "_set_direct", fail_second_direct):
+            try:
+                palette.release_rgb(atomic, [first, second])
+            except RuntimeError as exc:
+                assert str(exc) == "stop-release"
+            else:
+                raise AssertionError("release continued after the second object failed")
+        assert [(palette._color_mode(obj), palette._require_index(obj),
+                 tuple(obj.ViewObject.LineColor)[:3]) for obj in (first, second)] == before_modes
+        assert not atomic.HasPendingTransaction
+    atomic.UndoMode = 1
+    undo = atomic.UndoCount
+    palette.release_rgb(atomic, [first])
+    assert palette._color_mode(first) == palette.MODE_DIRECT
+    assert atomic.UndoCount == undo + 1
+    atomic.undo()
+    assert palette._color_mode(first) == palette.MODE_INDEX
+    atomic.redo()
+    assert palette._color_mode(first) == palette.MODE_DIRECT
+
+    palette.assign_index(atomic, [first, second], 4)
+    updated_colors = list(palette.builtin_colors())
+    updated_colors[4] = (41, 52, 63)
+    real_repaint = palette._repaint_index
+
+    def fail_second_paint(obj, colors):
+        if obj is second:
+            raise RuntimeError("stop-replace")
+        return real_repaint(obj, colors)
+
+    for undo_mode in (1, 0):
+        atomic.UndoMode = undo_mode
+        assert atomic.UndoMode == undo_mode
+        before_colors = palette.colors_for_display(atomic)[1]
+        before_rgb = [palette.displayed_rgb(obj) for obj in (first, second)]
+        with patch.object(palette, "_repaint_index", fail_second_paint):
+            try:
+                palette.replace_palette(atomic, updated_colors)
+            except RuntimeError as exc:
+                assert str(exc) == "stop-replace"
+            else:
+                raise AssertionError("palette replacement continued after the second paint failed")
+        assert palette.colors_for_display(atomic)[1] == before_colors
+        assert [palette.displayed_rgb(obj) for obj in (first, second)] == before_rgb
+        assert not atomic.HasPendingTransaction
+    atomic.UndoMode = 1
+    undo = atomic.UndoCount
+    palette.replace_palette(atomic, updated_colors)
+    assert atomic.UndoCount == undo + 1
+    assert palette.displayed_rgb(second) == (41, 52, 63)
+    atomic.undo()
+    assert palette.displayed_rgb(second) == before_rgb[1]
+    atomic.redo()
+    assert palette.displayed_rgb(second) == (41, 52, 63)
+    extra_documents.discard(neighbor.Name)
+    App.closeDocument(neighbor.Name)
+    extra_documents.discard(atomic.Name)
+    App.closeDocument(atomic.Name)
+    App.setActiveDocument(doc.Name)
+    passed()
     report["status"] = "passed"
 except Exception:
     report["cases"].append({"name": case, "status": "failed", "error": traceback.format_exc()})
     traceback.print_exc()
 finally:
+    for name in tuple(extra_documents.intersection(App.listDocuments())):
+        App.closeDocument(name)
     if doc is not None:
         App.closeDocument(doc.Name)
     with (run_dir / "RESULT.json").open("x", encoding="utf-8") as result:

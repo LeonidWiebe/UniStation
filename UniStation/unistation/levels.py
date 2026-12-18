@@ -969,24 +969,24 @@ _MANAGED_LAYER_PROPERTIES = (
 
 def _layer_state(layer):
     """Properties and view that a plain Draft layer may not have had."""
-    props = tuple(
+    model_props = tuple(
         (name, layer.getTypeIdOfProperty(name), getattr(layer, name))
         for name in _MANAGED_LAYER_PROPERTIES if name in layer.PropertiesList
     )
     view = getattr(layer, "ViewObject", None)
     visual = None
     if view is not None:
-        props = view.PropertiesList
+        view_props = view.PropertiesList
         visual = (
-            tuple(view.LineColor)[:3] if "LineColor" in props else None,
-            view.DrawStyle if "DrawStyle" in props else None,
-            float(view.LineWidth) if "LineWidth" in props else None,
-            tuple(view.ShapeAppearance) if "ShapeAppearance" in props else None,
-            tuple(view.PointColor) if "PointColor" in props else None,
-            tuple(view.TextColor) if "TextColor" in props else None,
-            float(view.PointSize) if "PointSize" in props else None,
+            tuple(view.LineColor)[:3] if "LineColor" in view_props else None,
+            view.DrawStyle if "DrawStyle" in view_props else None,
+            float(view.LineWidth) if "LineWidth" in view_props else None,
+            tuple(view.ShapeAppearance) if "ShapeAppearance" in view_props else None,
+            tuple(view.PointColor) if "PointColor" in view_props else None,
+            tuple(view.TextColor) if "TextColor" in view_props else None,
+            float(view.PointSize) if "PointSize" in view_props else None,
         )
-    return layer.Label, props, visual
+    return layer.Label, model_props, visual
 
 
 def _restore_layer_state(layer, state):
@@ -1007,20 +1007,20 @@ def _restore_layer_state(layer, state):
     if view is None or visual is None:
         return
     color, style, width, shape, point_color, text_color, point_size = visual
-    props = view.PropertiesList
-    if color is not None and "LineColor" in props:
+    view_props = view.PropertiesList
+    if color is not None and "LineColor" in view_props:
         view.LineColor = color
-    if style is not None and "DrawStyle" in props:
+    if style is not None and "DrawStyle" in view_props:
         view.DrawStyle = style
-    if width is not None and "LineWidth" in props:
+    if width is not None and "LineWidth" in view_props:
         view.LineWidth = width
-    if shape is not None and "ShapeAppearance" in props:
+    if shape is not None and "ShapeAppearance" in view_props:
         view.ShapeAppearance = shape
-    if point_color is not None and "PointColor" in props:
+    if point_color is not None and "PointColor" in view_props:
         view.PointColor = point_color
-    if text_color is not None and "TextColor" in props:
+    if text_color is not None and "TextColor" in view_props:
         view.TextColor = text_color
-    if point_size is not None and "PointSize" in props:
+    if point_size is not None and "PointSize" in view_props:
         view.PointSize = point_size
 
 

@@ -21,6 +21,7 @@ sys.dont_write_bytecode = True
 report = {"status": "failed", "freecad_version": list(App.Version()), "cases": []}
 case = "isolated hidden workbench"
 doc = None
+extra_documents = set()
 
 
 def passed():
@@ -183,6 +184,103 @@ try:
     assert renamed.name in label_at(protected)
     passed()
 
+    case = "active attribute writes roll back the settings object they create"
+    from unittest.mock import patch
+    from unistation import attributes, line_weights
+    active = App.newDocument("ActiveAttributes")
+    extra_documents.add(active.Name)
+    active.UndoMode = 1
+    App.setActiveDocument(active.Name)
+    probe = line(0)
+    active.recompute()
+    neighbor = App.newDocument("ActiveNeighbor")
+    extra_documents.add(neighbor.Name)
+    neighbor.UndoMode = 1
+    App.setActiveDocument(active.Name)
+
+    def fail_source(*_args):
+        raise RuntimeError("stop-source")
+
+    for undo_mode in (1, 0):
+        active.UndoMode = undo_mode
+        assert active.UndoMode == undo_mode
+        names = [obj.Name for obj in active.Objects]
+        with patch.object(attributes, "_set_source", fail_source):
+            try:
+                attributes.set_active_color(active, 0)
+            except RuntimeError as exc:
+                assert str(exc) == "stop-source"
+            else:
+                raise AssertionError("color write continued")
+        assert [obj.Name for obj in active.Objects] == names
+        assert attributes.settings_object(active) is None
+        assert not active.HasPendingTransaction
+        assert not neighbor.HasPendingTransaction
+    active.UndoMode = 1
+    undo = active.UndoCount
+    attributes.set_active_color(active, 0)
+    attributes.set_active_line_style(active, "Dashed")
+    assert active.UndoCount == undo + 2
+    assert attributes.active_color_index(active) == 0
+    attributes.set_active_color(active, 0)
+    assert active.UndoCount == undo + 2
+    for undo_mode in (1, 0):
+        active.UndoMode = undo_mode
+        assert active.UndoMode == undo_mode
+        with patch.object(attributes, "_set_source", fail_source):
+            try:
+                attributes.set_active_color(active, 2)
+            except RuntimeError as exc:
+                assert str(exc) == "stop-source"
+            else:
+                raise AssertionError("existing color write continued")
+        assert attributes.active_color_index(active) == 0
+        assert attributes.active_line_style(active) == "Dashed"
+        with patch.object(attributes, "_set_source", fail_source):
+            try:
+                attributes.set_active_line_style(active, "Dotted")
+            except RuntimeError as exc:
+                assert str(exc) == "stop-source"
+            else:
+                raise AssertionError("existing style write continued")
+        assert attributes.active_color_index(active) == 0
+        assert attributes.active_line_style(active) == "Dashed"
+        assert not active.HasPendingTransaction
+    active.UndoMode = 1
+    active.openTransaction("foreign")
+    probe.Label = "foreign-change"
+    assert active.HasPendingTransaction
+    try:
+        attributes.set_active_line_weight(active, 2)
+    except attributes.PaletteError:
+        pass
+    else:
+        raise AssertionError("weight write started inside a foreign transaction")
+    assert active.HasPendingTransaction
+    active.abortTransaction()
+    active.UndoMode = 0
+    names = [obj.Name for obj in active.Objects]
+
+    def fail_weights(_document, _widths):
+        raise RuntimeError("stop-weights")
+
+    with patch.object(levels, "refresh_managed_weights", fail_weights):
+        try:
+            attributes.set_active_line_weight(active, 2)
+        except RuntimeError as exc:
+            assert str(exc) == "stop-weights"
+        else:
+            raise AssertionError("weight table creation continued")
+    assert [obj.Name for obj in active.Objects] == names
+    assert line_weights.table_object(active) is None
+    assert not active.HasPendingTransaction
+    extra_documents.discard(neighbor.Name)
+    App.closeDocument(neighbor.Name)
+    extra_documents.discard(active.Name)
+    App.closeDocument(active.Name)
+    App.setActiveDocument(doc.Name)
+    passed()
+
     case = "workbench change restores native Delete"
     assert Gui.activateWorkbench("DraftWorkbench")
     assert level_ui._controller is None
@@ -196,6 +294,8 @@ except Exception:
     report["cases"].append({"name": case, "status": "failed", "error": traceback.format_exc()})
     traceback.print_exc()
 finally:
+    for name in tuple(extra_documents.intersection(App.listDocuments())):
+        App.closeDocument(name)
     if doc is not None:
         App.closeDocument(doc.Name)
     with (run_dir / "RESULT.json").open("x", encoding="utf-8") as result:

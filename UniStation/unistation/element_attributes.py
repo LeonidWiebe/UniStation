@@ -57,12 +57,9 @@ def _prepare_edit(obj, patch, by_id, destination, has_table, checked, requested_
 
     if color is not None:
         palette._require_view(obj)
-        mode = palette._color_mode(obj)
         color_properties = (palette.MODE_PROPERTY, palette.INDEX_PROPERTY, palette.EDITOR_MODE_PROPERTY)
         if any(name in obj.PropertiesList for name in color_properties):
             palette._require_color_properties(obj)
-        if color == KEEP_RGB and mode != palette.MODE_INDEX:
-            color = None
     if style is not None:
         attributes._require_line_style(obj.ViewObject, style)
     if weight is not None:
@@ -72,6 +69,12 @@ def _prepare_edit(obj, patch, by_id, destination, has_table, checked, requested_
     if all(value is None for value in (level_id, color, style, weight)) and sources == old_sources:
         return None
     return _Edit(obj, level_id, color, style, weight, sources, view_change)
+
+
+def _keep_rgb_visible(obj):
+    """Keep the visible RGB. Only an indexed object releases its index."""
+    if palette._color_mode(obj) == palette.MODE_INDEX:
+        palette._set_direct(obj)
 
 
 def _property_snapshot(owner, names):
@@ -188,7 +191,7 @@ def apply(document, objects, patch):
         for edit in edits:
             obj = edit.obj
             if edit.color == KEEP_RGB:
-                palette._set_direct(obj)
+                _keep_rgb_visible(obj)
             elif edit.color is not None:
                 palette._set_index(obj, edit.color, colors[edit.color])
             if edit.style is not None:

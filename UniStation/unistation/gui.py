@@ -175,13 +175,20 @@ class Backend:
     tolerance = 1e-7
 
     def __init__(self, axisflow, active_color_index=None, active_line_style=None,
-                 active_line_weight=None):
+                 active_line_weight=None, active_color_rgb=None, active_line_width=None,
+                 drawing=False):
         from pivy import coin
         self.axisflow = axisflow
         self.doc = App.ActiveDocument
         self.active_color_index = active_color_index
+        self.active_color_rgb = active_color_rgb
         self.active_line_style = active_line_style
         self.active_line_weight = active_line_weight
+        self.active_line_width = active_line_width
+        self.drawing = bool(
+            drawing or active_color_index is not None or active_color_rgb is not None
+            or active_line_style is not None or active_line_weight is not None
+            or active_line_width is not None)
         self.panel = None
         self.dialog_scope = None
         self.close_save_filter = None
@@ -203,19 +210,30 @@ class Backend:
             preview_rgb = (1.0, 0.65, 0.1)
             preview_pattern = None
             preview_width = None
+            drawing = self.drawing or active_color_index is not None or active_color_rgb is not None
+            drawing = drawing or active_line_style is not None or active_line_weight is not None
+            drawing = drawing or active_line_width is not None
             # Resolve read-only display values before acquiring scenegraph resources.
             # Move/Copy do not supply active attributes and retain their ghost styling.
-            if active_color_index is not None:
+            if active_color_rgb is not None:
+                preview_rgb = tuple(channel / 255.0 for channel in active_color_rgb)
+            elif active_color_index is not None:
                 from unistation.palette import colors_for_display
                 _palette, colors = colors_for_display(self.doc)
                 preview_rgb = tuple(channel / 255.0 for channel in colors[active_color_index])
             if active_line_style is not None:
                 # Same masks as FreeCAD's ViewProviderPartExt::DrawStyle.
                 preview_pattern = _LINE_PATTERNS[active_line_style]
-            if active_line_weight is not None:
+            elif drawing:
+                preview_pattern = _LINE_PATTERNS["Solid"]
+            if active_line_width is not None:
+                preview_width = float(active_line_width)
+            elif active_line_weight is not None:
                 from unistation.line_weights import widths_for_display
                 _table, widths = widths_for_display(self.doc)
                 preview_width = widths[active_line_weight]
+            elif drawing:
+                preview_width = 1.0
             self.name = self.doc.Name
             self.view = Gui.activeDocument().activeView()
             # Build the preview node and timer before taking a scene reference.
@@ -294,24 +312,27 @@ class Backend:
 
     def refresh_active_attributes(self):
         """Update one complete display/settings snapshot without restarting input."""
-        if self.active_color_index is None or not self.alive():
+        if not self.alive() or self.preview_color is None or not self.drawing:
             return
         from unistation.attributes import drawing_snapshot
-        from unistation.palette import colors_for_display
-        from unistation.line_weights import widths_for_display
-        index, style, weight = drawing_snapshot(self.doc)
-        _palette, colors = colors_for_display(self.doc)
-        _table, widths = widths_for_display(self.doc)
-        rgb = tuple(channel / 255.0 for channel in colors[index])
-        pattern, width = _LINE_PATTERNS[style], widths[weight]
-        # All validation precedes state changes. The same Coin nodes style
-        # every retained Wire segment as well as the current rubber band.
+        drawing = drawing_snapshot(self.doc)
+        if drawing.color_rgb is None:
+            rgb = (1.0, 0.65, 0.1)
+        else:
+            rgb = tuple(channel / 255.0 for channel in drawing.color_rgb)
+        pattern = _LINE_PATTERNS[drawing.style] if drawing.style is not None else _LINE_PATTERNS["Solid"]
+        width = 1.0 if drawing.line_width is None else float(drawing.line_width)
+        # The whole resolved set is applied together. A missing color index
+        # does not mean the drawing session is gone.
         self.preview_color.rgb = rgb
-        self.preview_style.linePattern = pattern
-        self.preview_style.lineWidth = width
-        self.active_color_index = index
-        self.active_line_style = style
-        self.active_line_weight = weight
+        if self.preview_style is not None:
+            self.preview_style.linePattern = pattern
+            self.preview_style.lineWidth = width
+        self.active_color_index = drawing.color_index
+        self.active_color_rgb = drawing.color_rgb
+        self.active_line_style = drawing.style
+        self.active_line_weight = drawing.weight_index
+        self.active_line_width = drawing.line_width
 
     def create_line(self, first, last):
         import Draft
@@ -421,22 +442,29 @@ class Backend:
             if self.active_color_index is not None:
                 from unistation.palette import apply_index_in_transaction
                 apply_index_in_transaction(self.doc, [obj], self.active_color_index)
+            elif self.active_color_rgb is not None and obj.ViewObject is not None:
+                obj.ViewObject.LineColor = tuple(
+                    channel / 255.0 for channel in self.active_color_rgb)
             if self.active_line_style is not None:
                 from unistation.attributes import apply_line_style_in_transaction
                 apply_line_style_in_transaction(self.doc, obj, self.active_line_style)
             if self.active_line_weight is not None:
                 from unistation.line_weights import apply_in_transaction
                 apply_in_transaction(self.doc, obj, self.active_line_weight)
+            elif self.active_line_width is not None and obj.ViewObject is not None:
+                obj.ViewObject.LineWidth = float(self.active_line_width)
             set_element_level_sources(obj, sources)
             # Capture after the explicit attributes and before Draft Group
             # overwrites LineColor, DrawStyle, LineWidth and Visibility.
             # Only a field this command set, and not By Level, replaces a saved value.
             edited = 0
-            if self.active_color_index is not None and not (sources & COLOR_SOURCE):
+            has_color = self.active_color_index is not None or self.active_color_rgb is not None
+            if has_color and not (sources & COLOR_SOURCE):
                 edited |= COLOR_SOURCE
             if self.active_line_style is not None and not (sources & STYLE_SOURCE):
                 edited |= STYLE_SOURCE
-            if self.active_line_weight is not None and not (sources & WEIGHT_SOURCE):
+            has_weight = self.active_line_weight is not None or self.active_line_width is not None
+            if has_weight and not (sources & WEIGHT_SOURCE):
                 edited |= WEIGHT_SOURCE
             finish_membership(self.doc, obj, level_id, capture_element(obj), sources, edited)
             self.doc.commitTransaction()
@@ -717,7 +745,9 @@ def start(kind="line"):
     else:
         from unistation.attributes import drawing_snapshot, placement_level_id
         placement_level_id(App.ActiveDocument)
-        active_index, active_style, active_weight = drawing_snapshot(App.ActiveDocument)
+        drawing = drawing_snapshot(App.ActiveDocument)
+        active_index, active_style, active_weight = (
+            drawing.color_index, drawing.style, drawing.weight_index)
     import AxisFlow
     required = ("getPoint", "endSession", "setPlane", "isActive")
     if kind in ("line", "wire", "circle"):
@@ -741,7 +771,9 @@ def start(kind="line"):
             backend = TransformBackend(AxisFlow, objects)
         else:
             backend = Backend(AxisFlow, active_color_index=active_index,
-                              active_line_style=active_style, active_line_weight=active_weight)
+                              active_line_style=active_style, active_line_weight=active_weight,
+                              active_color_rgb=drawing.color_rgb, active_line_width=drawing.line_width,
+                              drawing=True)
         session_type = {"line": LineSession, "wire": WireSession,
                         "circle": CircleSession, "arc": ArcSession,
                         "move": TransformSession, "copy": TransformSession}[kind]

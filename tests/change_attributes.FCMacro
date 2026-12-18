@@ -512,6 +512,60 @@ try:
     assert not doc.HasPendingTransaction
     assert not window.isVisible()
     passed()
+
+    case = "Keep RGB stores the visible blue and leaves style and width alone"
+    from unistation.draft_layer_storage import SavedAppearance, write_saved_appearance
+    kept = App.newDocument("KeepRgb")
+    documents.add(kept.Name)
+    kept.UndoMode = 1
+    App.setActiveDocument(kept.Name)
+    marked = line(0)
+    kept.recompute()
+    write_saved_appearance(marked, SavedAppearance((255, 0, 0), "Dashed", 4))
+    attributes.set_element_level_sources(marked, attributes.COLOR_SOURCE)
+    marked.ViewObject.LineColor = (0, 0, 1)
+    marked.ViewObject.DrawStyle = "Dashed"
+    marked.ViewObject.LineWidth = 4
+    other = line(8)
+    kept.recompute()
+    write_saved_appearance(other, SavedAppearance((255, 255, 0), "Dotted", 5))
+    attributes.set_element_level_sources(other, attributes.COLOR_SOURCE)
+    other.ViewObject.LineColor = (0, 1, 0)
+    other.ViewObject.DrawStyle = "Dotted"
+    other.ViewObject.LineWidth = 5
+    assert attributes.element_level_sources(marked) & attributes.COLOR_SOURCE
+    assert attributes.element_level_sources(other) & attributes.COLOR_SOURCE
+    before_other = (
+        palette.displayed_rgb(other), other.ViewObject.DrawStyle, other.ViewObject.LineWidth)
+    element_attributes.apply(kept, [marked, other], AttributePatch(color=KEEP_RGB))
+    assert palette.displayed_rgb(marked) == (0, 0, 1)
+    saved = read_saved_appearance(marked)
+    assert saved.color == (0, 0, 1)
+    assert saved.style == "Dashed" and saved.width == 4
+    assert not (attributes.element_level_sources(marked) & attributes.COLOR_SOURCE)
+    assert palette.displayed_rgb(other) == (0, 1, 0)
+    saved_other = read_saved_appearance(other)
+    assert saved_other.color == (0, 1, 0)
+    assert saved_other.style == "Dotted" and saved_other.width == 5
+    assert not (attributes.element_level_sources(other) & attributes.COLOR_SOURCE)
+    assert palette.classify_palettes(kept) is None
+    assert (palette.displayed_rgb(other), other.ViewObject.DrawStyle, other.ViewObject.LineWidth) == before_other
+    path = run_dir / "keep-rgb.FCStd"
+    name = marked.Name
+    other_name = other.Name
+    kept_name = kept.Name
+    kept.saveAs(str(path))
+    App.closeDocument(kept_name)
+    documents.discard(kept_name)
+    kept = App.openDocument(str(path))
+    documents.add(kept.Name)
+    reopened = kept.getObject(name)
+    assert palette.displayed_rgb(reopened) == (0, 0, 1)
+    assert read_saved_appearance(reopened).color == (0, 0, 1)
+    reopened_other = kept.getObject(other_name)
+    assert palette.displayed_rgb(reopened_other) == (0, 1, 0)
+    assert read_saved_appearance(reopened_other).color == (0, 1, 0)
+    passed()
     report["status"] = "passed"
 except Exception:
     report["cases"].append({"name": case, "status": "failed", "error": traceback.format_exc()})

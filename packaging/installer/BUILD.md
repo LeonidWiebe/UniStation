@@ -1,6 +1,6 @@
 # Preparing the Windows target payloads
 
-Use Python 3.11 or newer and the standard library. Preparation reads the
+Use Python 3.11 or newer and the standard library. `--prepare-only` reads the
 current checkout and the pinned AxisFlow inputs. It does not run FreeCAD,
 AxisFlow, NSIS, setup, uninstall, or tests, and it does not compile a
 launcher or an installer EXE.
@@ -9,15 +9,16 @@ launcher or an installer EXE.
 UniStation version, Windows file version, current-user scope, NSIS 3.12 pin,
 and `freecad_bundled: false`. FreeCAD is installed separately. Python ABI,
 FreeCAD bounds, profile, and input hashes belong to the selected entry in
-`packaging/build-targets.json`. This preview keeps version `0.1.0-alpha.13`
-and file version `0.1.0.13`. It is not a new alpha.13 release and it does not
-replace published alpha.12 or the local alpha.13 artifacts.
+`packaging/build-targets.json`. The version in that common config is
+`0.1.0-alpha.14`. Preparing or compiling does not replace published bytes.
 
-Both declared Windows targets have `installer.enabled` set to false. The
-builder accepts only `--prepare-only`. Without that flag it reports
-`installer.enabled` and stops before creating an output directory or starting
-a compiler. There is no bypass flag. `--makensis` is not required here and is
-not executed.
+Both declared Windows targets set `installer.enabled` to true.
+`--prepare-only` returns before the compiler and does not require
+`--makensis`. Without `--prepare-only`, an enabled target requires
+`--makensis` to be an existing file. That check does not hash the compiler.
+The NSIS pin in config is not a runtime verification of the launched file.
+There is no bypass flag. A target with `installer.enabled` false still errors
+before creating an output directory or starting a compiler.
 
 Use a new output directory outside the checkout and outside the input trees.
 An existing path is left in place. A symlink or other reparse point on the
@@ -53,14 +54,19 @@ the general ZIP reader retain strict forward-slash paths; traversal, device
 names, duplicates and Windows case/path collisions remain errors.
 
 ```text
-python tools/build-installer.py --prepare-only --target windows-x64-fc263-py313 --input-manifest "D:/external/windows-x64-fc263-py313/INPUT-MANIFEST.json" --payload-archive "D:/external/AxisFlow-0.3.0-win64-FC26.3.zip" --supplement-root "D:/external/fc263-supplements" --output-dir "D:/external/prepare/windows-x64-fc263-py313"
+python tools/build-installer.py --prepare-only --target windows-x64-fc263-py313 --input-manifest "D:/external/windows-x64-fc263-py313/INPUT-MANIFEST.json" --payload-archive "D:/external/axisflow-0.3.1-package.zip" --supplement-root "D:/external/fc263-supplements" --output-dir "D:/external/prepare/windows-x64-fc263-py313"
 ```
 
-The 1.1 archive already contains its corresponding source ZIP and
-`SOURCE-INFO.md`: 34 AxisFlow files, build `theme_01`. The 26.3 archive has
-31 files. Its `SOURCE-INFO.md` and source ZIP are supplements, copied
-byte for byte, and the staged AxisFlow tree then has 33 files. Missing
-payload files are not taken from a local AxisFlow checkout.
+The file counts and hashes are the pins in `packaging/build-targets.json`
+and the alpha.14 build manifests. The 1.1 package is AxisFlow 0.2.1
+`theme_01-lifecycle` (module SHA-256
+`f3929710ea803adda740acb99e5b29a7705fd020f8898d937497751f955d335b`).
+The 26.3 package is AxisFlow 0.3.1 (module SHA-256
+`26bf655af0c58fc9769f9557d60f136e6aef95add9ea7c31af85b009bb0526e8`).
+Each package is staged with its `SOURCE-INFO.md` and source ZIP. The example
+path above is not itself a pin. Missing payload files are not taken from a
+local AxisFlow checkout. The older theme_01 hashes `222678c6…` and
+`7daa0ffd…` are not these packages.
 
 ## Stages
 
@@ -103,20 +109,27 @@ version string, x64, and the named Python DLL, and it is not a full ABI
 probe. An explicit FreeCAD.exe path still does not fall back to another
 installation.
 
-## Gates before steps 3–6
+## Prepare and compile
 
-This preview does not declare FreeCAD 26.3 support and it is not a manual
-acceptance. `PREPARE-MANIFEST.json` is not a build manifest: it records
-`preparation-only` and false for tests, GUI, installer, and native build
-execution.
+`--prepare-only` writes a preparation preview. `PREPARE-MANIFEST.json` is not
+a release build manifest. Git provenance in the builder is marked as a
+preview: `is_release_commit` is false and `release_tag` is empty, including
+when the checkout is a tag. That flag is not a statement that no installer
+was built from an earlier commit.
 
-- Step 3 adapts the GUI to the two FreeCAD lines.
-- Step 4 runs the agreed integration checks.
-- Step 5 separates registry, shortcut, and removal identities.
-- Step 6 builds two installer EXEs from one clean commit.
+An enabled build, without `--prepare-only`, checks that `--makensis` exists
+and then runs it for the launcher and `UniStation.nsi`. Existence of the
+compiler file is the check. The config archive hash is not compared to that
+file before launch.
+
+FreeCAD's version string is checked by the setup probe. Revision and source
+commit are checked by the 26.3 startup macro from `App.Version()`, before
+the workbench import. The 1.1 target has no revision or commit pin, so the
+macro does not perform that check. The setup probe does not prove the commit.
 
 Use a fresh output directory when the staged inventory changes. Published
-EXE, ZIP, and manifest bytes remain as they are.
+EXE, ZIP, and manifest bytes remain as they are. This description is not a
+new compile or a new smoke.
 
 ## Windows coexistence contract for step 5
 
@@ -133,9 +146,8 @@ FreeCAD build, ABI and profile even for a manually selected executable.
 Resolve custom Mod, state and backup directories, including aliases, and
 reject overlap with the other installation.
 
-Both installers remain disabled. Verify coexistence in an isolated VM,
-including installation of 26.3 alongside alpha.12 followed by removal with
-the original alpha.12 uninstaller. Check the surviving keys, shortcuts,
-module hashes, settings and backups, then launch and update 26.3. Cover
-alpha.13 separately, both installation and removal orders for the new pair,
-and recovery after an interrupted update.
+The alpha.14 `packaging/build-targets.json` assigns separate registry keys
+and shortcut names to the two setups. The generated BUILD-MANIFEST records
+the pinned inputs, payload and artifact hashes, not those installer fields.
+A new run that installs both, removes one, and checks that the other still
+launches is not recorded here. Published bytes stay in place.

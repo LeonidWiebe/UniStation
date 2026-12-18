@@ -418,16 +418,22 @@ def assign_index(document, objects, index):
             tr(('Indexed objects exist without a palette. The built-in table is not created and colors are not '
              'recalculated. Load a palette or undo the deletion.'))
         )
+    created = []
+    before = [_element_color_state(obj) for obj in targets]
 
     def change():
-        apply_index_in_transaction(document, targets, index)
+        apply_index_in_transaction(document, targets, index, created)
         for obj in targets:
             use_own_element_color(obj)
 
-    _transaction(document, tr('UniStation: indexed color'), change)
+    def restore(state, original):
+        _restore_element_colors(document, state, original)
+        _remove_named(document, created, original)
+
+    _owned(document, tr('UniStation: indexed color'), change, lambda: before, restore)
 
 
-def apply_index_in_transaction(document, objects, index):
+def apply_index_in_transaction(document, objects, index, created=None):
     """Apply an index inside a transaction owned and rolled back by the caller.
 
     Geometry creation uses this operation to keep the palette, metadata and
@@ -439,7 +445,7 @@ def apply_index_in_transaction(document, objects, index):
     targets = _require_targets(document, objects)
     current, colors = colors_for_display(document)
     if current is None:
-        _create_palette(document, colors)
+        _create_palette(document, colors, created)
     for obj in targets:
         _set_index(obj, index, colors[index])
 
@@ -453,6 +459,7 @@ def release_rgb(document, objects):
     if not targets:
         raise PaletteError(tr('The selected objects have no indexed color.'))
     _require_editable_targets(document, targets)
+    before = [_element_color_state(obj) for obj in targets]
 
     def change():
         same_document(document)
@@ -462,7 +469,10 @@ def release_rgb(document, objects):
             _set_direct(obj)
             use_own_element_color(obj)
 
-    _transaction(document, tr('UniStation: direct RGB'), change)
+    def restore(state, original):
+        _restore_element_colors(document, state, original)
+
+    _owned(document, tr('UniStation: direct RGB'), change, lambda: before, restore)
 
 
 def replace_palette(document, colors, title=tr('UniStation: load palette')):
@@ -475,44 +485,162 @@ def replace_palette(document, colors, title=tr('UniStation: load palette')):
         _require_view(obj)
         _require_color_properties(obj)
         _require_index(obj)
+    created = []
 
     def change():
         same_document(document)
         current = classify_palettes(document)
         if current is None:
-            current = _create_palette(document, table)
+            _create_palette(document, table, created)
         else:
             _store_colors(current, table)
         from unistation.levels import membership, refresh_managed_colors
         snapshot = membership(document)
         refresh_managed_colors(document, table)
         _repaint_document_colors(document, table, snapshot)
-        document.recompute()
 
-    _transaction(document, title, change)
+    _owned(document, title, change, lambda: _replace_snapshot(document, created), _restore_replace)
 
 
-def _transaction(document, title, change):
-    document.openTransaction(title)
-    try:
-        change()
-    except Exception:
-        document.abortTransaction()
-        raise
-    else:
+def _owned(document, title, change, snapshot, restore):
+    from unistation.attributes import owned_change
+
+    owned_change(document, title, change, snapshot, restore)
+
+
+def _element_color_state(obj):
+    from unistation.attributes import ELEMENT_SOURCES, _capture_properties
+
+    names = (MODE_PROPERTY, INDEX_PROPERTY, EDITOR_MODE_PROPERTY, ELEMENT_SOURCES)
+    view = obj.ViewObject
+    line = None
+    if view is not None and "LineColor" in getattr(view, "PropertiesList", ()):
+        line = (tuple(view.LineColor), _editor_mask(view, "LineColor"))
+    return obj.Name, _capture_properties(obj, names), line
+
+
+def _restore_element_colors(document, states, original):
+    from unistation.attributes import _restore_property_rows
+
+    for name, rows, line in states:
+        obj = document.getObject(name)
+        if obj is None:
+            continue
+        _restore_property_rows(obj, rows, original)
+        if line is None:
+            continue
         try:
-            document.commitTransaction()
-        except Exception:
-            document.abortTransaction()
-            raise
+            view = obj.ViewObject
+            value, mode = line
+            if tuple(view.LineColor) != tuple(value):
+                view.LineColor = value
+            view.setEditorMode("LineColor", mode)
+        except Exception as exc:
+            from unistation.attributes import note_failure
+            note_failure(original, exc)
 
 
-def _create_palette(document, colors):
+def _remove_named(document, names, original):
+    from unistation.attributes import _remove_named as remove
+
+    remove(document, names, original)
+
+
+def _replace_snapshot(document, created):
+    """Fields this palette replacement writes. Geometry is not rewritten."""
+    from unistation.draft_layer_storage import draft_type, read_layers
+    from unistation.levels import _layer_state, capture_element, membership
+
+    current = classify_palettes(document)
+    palette_state = None
+    if current is not None:
+        palette_state = (
+            current.Name,
+            getattr(current, DATA_PROPERTY),
+            getattr(current, SCHEMA_PROPERTY),
+            _editor_mask(current, DATA_PROPERTY),
+            _editor_mask(current, SCHEMA_PROPERTY),
+        )
+    layers = []
+    for record in read_layers(document):
+        layer = document.getObject(record.identifier)
+        if layer is not None:
+            layers.append((record.identifier, _layer_state(layer)))
+    elements = []
+    for obj in document.Objects:
+        if draft_type(obj) == "Layer" or getattr(obj, "ViewObject", None) is None:
+            continue
+        elements.append((obj.Name, capture_element(obj), _element_color_state(obj)))
+    return {
+        "document": document,
+        "membership": membership(document),
+        "palette": palette_state,
+        "layers": layers,
+        "elements": elements,
+        "created": created,
+    }
+
+
+def _restore_replace(state, original):
+    from unistation.attributes import note_failure
+    from unistation.levels import _restore_layer_state, restore_captured_view, restore_membership
+
+    document = state.get("document")
+    if document is not None:
+        try:
+            restore_membership(document, state["membership"])
+        except Exception as exc:
+            note_failure(original, exc)
+    for identifier, layer_state in state["layers"]:
+        if document is None:
+            break
+        try:
+            layer = document.getObject(identifier)
+            if layer is not None:
+                _restore_layer_state(layer, layer_state)
+        except Exception as exc:
+            note_failure(original, exc)
+    for name, capture, color_state in state["elements"]:
+        if document is None:
+            break
+        obj = document.getObject(name)
+        if obj is None:
+            continue
+        try:
+            restore_captured_view(obj, capture)
+        except Exception as exc:
+            note_failure(original, exc)
+        _restore_element_colors(document, [color_state], original)
+    palette_state = state["palette"]
+    if document is not None and palette_state is not None and palette_state[0] not in state["created"]:
+        try:
+            obj = document.getObject(palette_state[0])
+            if obj is not None:
+                for property_name, value, mode in (
+                        (DATA_PROPERTY, palette_state[1], palette_state[3]),
+                        (SCHEMA_PROPERTY, palette_state[2], palette_state[4])):
+                    try:
+                        if property_name not in obj.PropertiesList:
+                            raise PaletteError(tr('Could not change element attributes.'))
+                        if getattr(obj, property_name) != value:
+                            setattr(obj, property_name, value)
+                        obj.setEditorMode(property_name, mode)
+                    except Exception as exc:
+                        note_failure(original, exc)
+        except Exception as exc:
+            note_failure(original, exc)
+    if document is not None:
+        _remove_named(document, state["created"], original)
+
+
+def _create_palette(document, colors, created=None):
     name = PALETTE_OBJECT_NAME
     taken = document.getObject(name)
     if taken is not None:
         name = document.getUniqueObjectName(PALETTE_OBJECT_NAME)
     obj = document.addObject("App::FeaturePython", name)
+    if created is not None and obj is not None:
+        created.append(obj.Name)
     if obj is None or document.getObject(obj.Name) is not obj:
         raise PaletteError(tr('Could not create the document palette.'))
     PaletteProxy(obj)
