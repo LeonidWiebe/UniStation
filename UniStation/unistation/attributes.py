@@ -278,14 +278,26 @@ def _settings_snapshot(document):
     obj = settings_object(document)
     if obj is None:
         return None
-    return obj.Name, _capture_properties(obj, _SETTINGS_PROPERTIES)
+    return obj.Name, obj, _capture_properties(obj, _SETTINGS_PROPERTIES)
 
 
-def _remove_named(document, names, original):
-    for name in reversed(tuple(names)):
+def _removed_object_error():
+    return PaletteError(tr("The object set changed. The command was canceled."))
+
+
+def _remove_named(document, owned, original):
+    for entry in reversed(tuple(owned)):
+        name, recorded = entry if isinstance(entry, tuple) and len(entry) == 2 else (entry, None)
         try:
-            if document.getObject(name) is not None:
-                document.removeObject(name)
+            current = document.getObject(name)
+            if current is None:
+                continue
+            if recorded is not None and current is not recorded:
+                # The original object was replaced by another with the same
+                # name. Never remove an object this operation did not create.
+                note_failure(original, _removed_object_error())
+                continue
+            document.removeObject(name)
         except Exception as exc:
             note_failure(original, exc)
 
@@ -293,9 +305,14 @@ def _remove_named(document, names, original):
 def _restore_settings(document, state, created, original):
     if state is not None:
         try:
-            obj = document.getObject(state[0])
-            if obj is not None and obj.Name not in created:
-                _restore_property_rows(obj, state[1], original)
+            name, recorded, rows = state
+            obj = document.getObject(name)
+            if obj is None:
+                pass
+            elif obj is not recorded:
+                note_failure(original, _removed_object_error())
+            else:
+                _restore_property_rows(obj, rows, original)
         except Exception as exc:
             note_failure(original, exc)
     _remove_named(document, created, original)
@@ -641,7 +658,7 @@ def _create_settings(document, created=None):
         name = document.getUniqueObjectName(name)
     obj = document.addObject("App::FeaturePython", name)
     if created is not None and obj is not None:
-        created.append(obj.Name)
+        created.append((obj.Name, obj))
     if obj is None or document.getObject(obj.Name) is not obj:
         raise PaletteError(tr('Could not save UniStation active attributes.'))
     AttributesProxy(obj)

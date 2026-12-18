@@ -1,5 +1,24 @@
 # Changes
 
+## v0.1.0-alpha.16 — Windows prerelease, 2026-12-18
+
+- Ownership-safe rollback: snapshots and created-object lists retain verified
+  object identities; restoration and cleanup skip a different object that
+  reused a name. Each object and cleanup step is isolated so a secondary
+  failure does not stop remaining safe restoration.
+- Recovery skips the warning when the recovered plan is already empty, while
+  retaining the automatic-write prohibition for a non-empty plan without a
+  trusted pre-busy snapshot.
+- Palette rollback tests now compare the first object's color state directly
+  and record every named case; tests record requested and effective UndoMode.
+- Builder provenance distinguishes a dirty preview from a clean commit, verifies
+  the trusted `makensis.exe` SHA-256 before launching it, and refuses to build
+  when the bundled installation guide does not name the release version.
+- Verification for this cut: axisflow-core 123/123; FreeCAD 1.1.4 hidden GUI
+  palette_editor 7/7, levels_ui 7/7, change_attributes 14/14,
+  layer_recovery 25/25. FreeCAD 26.3 targeted Keep RGB and 19 legacy applicable
+  recovery cases passed; newer fast document-switch case remains unconfirmed.
+
 ## v0.1.0-alpha.15 — Windows prerelease, 2026-12-18
 
 - Stabilize attribute and palette writes: verified snapshots now cover both

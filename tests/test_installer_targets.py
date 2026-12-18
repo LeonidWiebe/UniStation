@@ -150,6 +150,21 @@ class ParserTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 BUILDER.load_common_config(root)
 
+    def test_makensis_pin_and_bundled_installation_version_are_checked(self):
+        config = json.loads((ROOT / 'packaging/installer/config.json').read_text(encoding='utf-8'))
+        with tempfile.TemporaryDirectory(prefix='ustn-makensis-') as name:
+            binary = Path(name) / 'makensis.exe'
+            binary.write_bytes(b'not the trusted compiler')
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                BUILDER.verify_makensis(config, binary)
+            config['compiler']['executable_sha256'] = hashlib.sha256(binary.read_bytes()).hexdigest()
+            BUILDER.verify_makensis(config, binary)
+        BUILDER.verify_current_documentation(
+            {'docs/installation.md': b'Alpha 0.1.0-alpha.16 setup'}, {'version': '0.1.0-alpha.16'})
+        with self.assertRaisesRegex(ValueError, 'installation.md'):
+            BUILDER.verify_current_documentation(
+                {'docs/installation.md': b'Alpha.12 setup'}, {'version': '0.1.0-alpha.16'})
+
     def test_output_must_be_outside_relocated_package_parent(self):
         with tempfile.TemporaryDirectory(prefix='ustn-location-') as name:
             base = Path(name)

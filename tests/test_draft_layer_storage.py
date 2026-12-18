@@ -314,6 +314,109 @@ class DraftLayerStorageTests(unittest.TestCase):
                 self.assertEqual(document.aborted, undo_mode)
                 self.assertFalse(document.HasPendingTransaction)
 
+    def test_owned_cleanup_skips_a_replacement_with_the_same_name(self):
+        original = Obj("UstnPalette")
+        replacement = Obj("UstnPalette")
+        removed = []
+        document = OwnedDocument(undo=0)
+        document.getObject = lambda name: replacement
+        document.removeObject = lambda name: removed.append(name)
+        original_error = RuntimeError("original")
+        attributes._remove_named(document, [(original.Name, original)], original_error)
+        self.assertEqual(removed, [])
+        self.assertTrue(getattr(original_error, "__notes__", ()))
+        document.getObject = lambda name: original
+        attributes._remove_named(document, [(original.Name, original)], original_error)
+        self.assertEqual(removed, ["UstnPalette"])
+
+    def test_restore_settings_does_not_write_into_a_replacement(self):
+        recorded = Obj("UstnActiveAttributes")
+        recorded.addProperty("App::PropertyIntegerConstraint", attributes.COLOR_INDEX, "UniStation", "")
+        recorded.UstnActiveColorIndex = (1, 0, 255, 1)
+        rows = attributes._capture_properties(recorded, (attributes.COLOR_INDEX,))
+        replacement = Obj("UstnActiveAttributes")
+        replacement.addProperty("App::PropertyIntegerConstraint", attributes.COLOR_INDEX, "UniStation", "")
+        replacement.UstnActiveColorIndex = (5, 0, 255, 1)
+        document = OwnedDocument(undo=0)
+        document.getObject = lambda name: replacement
+        original_error = RuntimeError("original")
+        attributes._restore_settings(document, (recorded.Name, recorded, rows), [], original_error)
+        self.assertEqual(replacement.UstnActiveColorIndex, (5, 0, 255, 1))
+        self.assertTrue(getattr(original_error, "__notes__", ()))
+
+    def test_restore_element_colors_continues_after_lookup_failure(self):
+        from unistation import palette as palette_module
+
+        second = Obj("Second")
+        for name, kind in ((palette_module.MODE_PROPERTY, "App::PropertyString"),
+                           (palette_module.INDEX_PROPERTY, "App::PropertyIntegerConstraint"),
+                           (palette_module.EDITOR_MODE_PROPERTY, "App::PropertyInteger")):
+            second.addProperty(kind, name, "UniStation", "")
+        second.UstnColorMode = "PaletteIndex"
+        second.UstnColorIndex = (4, 0, 255, 1)
+        second.UstnPreviousLineColorEditorMode = 0
+        names = (palette_module.MODE_PROPERTY, palette_module.INDEX_PROPERTY,
+                 palette_module.EDITOR_MODE_PROPERTY)
+        rows = attributes._capture_properties(second, names)
+        second.UstnColorMode = "DirectRGB"
+        second.UstnColorIndex = (9, 0, 255, 1)
+        document = OwnedDocument(undo=0)
+
+        def get_object(name):
+            if name == "First":
+                raise RuntimeError("lookup failed for First")
+            return second
+
+        document.getObject = get_object
+        original_error = RuntimeError("original")
+        palette_states = [
+            ("First", object(), [], None),
+            ("Second", second, rows, None),
+        ]
+        palette_module._restore_element_colors(document, palette_states, original_error)
+        self.assertEqual(second.UstnColorMode, "PaletteIndex")
+        self.assertEqual(second.UstnColorIndex, (4, 0, 255, 1))
+        self.assertTrue(getattr(original_error, "__notes__", ()))
+
+    def test_restore_replace_continues_each_element_and_cleanup(self):
+        from unistation import palette as palette_module
+
+        second = Obj("Second")
+        replacement = Obj("Created")
+        removed = []
+        document = OwnedDocument(undo=0)
+
+        def get_object(name):
+            if name == "First":
+                raise RuntimeError("lookup failed for First")
+            if name == "Second":
+                return second
+            if name == "Created":
+                return replacement
+            return None
+
+        document.getObject = get_object
+        document.removeObject = lambda name: removed.append(name)
+        original_error = RuntimeError("original")
+        state = {
+            "document": document,
+            "membership": object(),
+            "layers": [],
+            "elements": [("First", object(), None, None), ("Second", second, None, None)],
+            "palette": None,
+            "created": [("Created", replacement)],
+        }
+        with (
+            mock.patch.object(levels, "restore_membership"),
+            mock.patch.object(levels, "restore_captured_view") as restore_view,
+            mock.patch.object(palette_module, "_restore_element_colors") as restore_colors,
+        ):
+            palette_module._restore_replace(state, original_error)
+        restore_view.assert_called_once_with(second, None)
+        restore_colors.assert_called_once_with(document, [None], original_error)
+        self.assertEqual(removed, ["Created"])
+        self.assertTrue(getattr(original_error, "__notes__", ()))
+
     def test_layer_snapshot_keeps_model_and_view_properties_separate(self):
         visual = SimpleNamespace(
             Proxy=ViewProviderLayer(), PropertiesList=("LineColor", "DrawStyle", "LineWidth"),

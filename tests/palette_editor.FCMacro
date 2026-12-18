@@ -156,6 +156,7 @@ try:
     passed()
 
     case = "palette writes refuse a foreign transaction and roll back a partial change"
+    from unistation import attributes
     atomic = App.newDocument("PaletteAtomic")
     extra_documents.add(atomic.Name)
     atomic.UndoMode = 1
@@ -187,9 +188,22 @@ try:
             raise RuntimeError("stop-assign")
         real_set(obj, index, rgb)
 
+    def first_rollback_state():
+        names = (palette.MODE_PROPERTY, palette.INDEX_PROPERTY,
+                 palette.EDITOR_MODE_PROPERTY, attributes.ELEMENT_SOURCES)
+        return (
+            tuple((name,
+                   getattr(first, name) if name in first.PropertiesList else None,
+                   tuple(first.getEditorMode(name)) if name in first.PropertiesList else None)
+                  for name in names),
+            palette.displayed_rgb(first),
+        )
+
     for undo_mode in (1, 0):
         atomic.UndoMode = undo_mode
+        assert atomic.UndoMode == undo_mode
         names = [obj.Name for obj in atomic.Objects]
+        before_first = first_rollback_state()
         with patch.object(palette, "_set_index", fail_second):
             try:
                 palette.assign_index(atomic, [first, second], 4)
@@ -203,6 +217,7 @@ try:
         assert [obj.Name for obj in neighbor.Objects] == neighbor_names
         assert neighbor.getObject(kept.Name) is kept
         assert not neighbor.HasPendingTransaction
+        assert first_rollback_state() == before_first
     atomic.UndoMode = 1
     undo = atomic.UndoCount
     palette.assign_index(atomic, [first], 1)
@@ -210,6 +225,7 @@ try:
     assert not atomic.HasPendingTransaction
     atomic.undo()
     atomic.redo()
+    passed()
 
     case = "direct RGB and palette replacement restore the first changed element"
     palette.assign_index(atomic, [first, second], 4)
@@ -283,7 +299,7 @@ try:
     passed()
 
     case = "palette replacement restores an updated managed layer"
-    from unistation import attributes, levels
+    from unistation import levels
     from unistation.draft_layer_storage import read_layer, write_layer
     layer_doc = App.newDocument("PaletteLayerAtomic")
     layer_doc_name = layer_doc.Name

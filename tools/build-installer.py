@@ -801,16 +801,19 @@ def read_git_provenance(root):
     commit = require_text(git_text(root, 'rev-parse', 'HEAD'), r'[0-9a-f]{40}', 'git commit')
     branch = git_text(root, 'rev-parse', '--abbrev-ref', 'HEAD')
     status = git_text(root, '-c', 'core.quotepath=false', 'status', '--porcelain')
+    dirty = bool(status)
     return {
         'commit': commit,
         'branch': branch,
-        'dirty': bool(status),
+        'dirty': dirty,
         'status': status,
+        'provenance_kind': 'dirty-preview' if dirty else 'clean-commit',
         'is_release_commit': False,
         'release_tag': None,
-        'note': (
-            'Working-tree preview at the recorded base commit. Dirty state is explicit. '
-            'This is not a clean release commit or tag.'),
+        'note': ('Working-tree preview at the recorded base commit. Dirty state is explicit. '
+                 'This is not a clean release commit or tag.' if dirty else
+                 'Clean commit from a clean working tree. Tag/release association is not '
+                 'asserted by the builder and must be verified separately at publication.'),
     }
 
 
@@ -904,6 +907,24 @@ def run_makensis(makensis, script, definitions, cwd):
     if result.returncode:
         raise ValueError('makensis failed for ' + str(script) + ':\n' + log[-4000:])
     return log
+
+
+def verify_makensis(config, makensis):
+    expected = config.get('compiler', {}).get('executable_sha256')
+    if not isinstance(expected, str) or not re.fullmatch(r'[0-9a-f]{64}', expected):
+        raise ValueError('compiler.executable_sha256 must pin the trusted makensis.exe')
+    path = Path(makensis)
+    if not path.is_file():
+        raise ValueError('makensis was not found: ' + str(path))
+    actual = sha(path.read_bytes())
+    if actual != expected:
+        raise ValueError('makensis SHA-256 does not match the trusted compiler pin: ' + actual)
+
+
+def verify_current_documentation(docs, config):
+    text = docs.get('docs/installation.md', b'').decode('utf-8', 'replace')
+    if config['version'] not in text:
+        raise ValueError('docs/installation.md must identify the release version ' + config['version'])
 
 
 def installer_definitions(config, target, target_id, payload, outfile):
@@ -1106,6 +1127,8 @@ def prepare_installation(args):
         written = write_verified_output(output, groups, extras)
     else:
         makensis = Path(args.makensis).resolve()
+        verify_makensis(config, makensis)
+        verify_current_documentation(docs, config)
         exe_name = f"UniStation-{config['version']}-{target['artifact_suffix']}-setup.exe"
         with tempfile.TemporaryDirectory(prefix='ustn-launcher-') as temporary:
             launcher_out = Path(temporary) / 'Launch-UniStation.exe'

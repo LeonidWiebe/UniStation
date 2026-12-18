@@ -1,5 +1,15 @@
 # Distribution
 
+## Alpha.16 published release — 18 December 2026
+
+`v0.1.0-alpha.16` contains the audit-remediation changes for ownership-safe
+compensation, isolated restoration steps and recovery warning handling, plus
+the builder provenance and compiler/document checks. The release tag names the
+exact source commit. Both Windows setups, the source ZIP, CHECKSUMS and
+BUILD-MANIFEST files are attached to the tagged release; exact hashes and
+sizes are recorded there and in the main-branch follow-up below.
+
+
 
 ## Alpha.15 published release — 18 December 2026
 

@@ -787,6 +787,32 @@ try:
     assert palette.displayed_rgb(replacement_line) == (0, 0, 255)
     passed()
 
+    case = "an empty plan after a busy transaction finishes without a warning"
+    recovery_mode(preferences.AUTOMATIC)
+    doc = fresh("EmptyAfterBusy", undo=1)
+    matching = line(0)
+    doc.openTransaction("reserve")
+    write_saved_appearance(matching, SavedAppearance((10, 20, 30), "Dashed", 3.5))
+    doc.commitTransaction()
+    paint(doc, matching, (10, 20, 30), "Dashed", 3.5)
+    before = appearance(matching)
+    saved = read_saved_appearance(matching)
+    doc.openTransaction("held")
+    matching.Label = "held"
+    assert doc.HasPendingTransaction
+    with patch.object(layer_recovery_gui, "_warn") as warning:
+        enter()
+        wait_events(30)
+        assert warning.call_count == 0
+        doc.abortTransaction()
+        wait_events(300)
+        assert warning.call_count == 0
+    assert doc.HasPendingTransaction is False
+    assert appearance(matching) == before
+    assert read_saved_appearance(matching) == saved
+    assert controller().dialog is None
+    passed()
+
     report["status"] = "passed"
 except Exception:
     report["cases"].append({"name": case, "status": "failed", "error": traceback.format_exc()})

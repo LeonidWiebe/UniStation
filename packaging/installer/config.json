@@ -1,14 +1,15 @@
 {
   "schema_version": 2,
-  "version": "0.1.0-alpha.15",
-  "file_version": "0.1.0.15",
+  "version": "0.1.0-alpha.16",
+  "file_version": "0.1.0.16",
   "scope": "current-user",
   "freecad_bundled": false,
   "targets": "packaging/build-targets.json",
   "compiler": {
     "name": "NSIS",
     "version": "3.12",
-    "archive_sha256": "56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f"
+    "archive_sha256": "56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f",
+    "executable_sha256": "b043e554afefbfc56315669d0b4779793aeae67f0f2a7a790e2ea91f05298eff"
   },
   "product_source": "current checkout UniStation/; per-file SHA-256 in the prepare manifest"
 }

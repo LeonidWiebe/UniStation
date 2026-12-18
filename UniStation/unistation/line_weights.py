@@ -104,12 +104,12 @@ def managed_weight_snapshot(document):
     for record in read_layers(document):
         layer = document.getObject(record.identifier)
         if layer is not None:
-            layers.append((record.identifier, _layer_state(layer)))
+            layers.append((record.identifier, layer, _layer_state(layer)))
     elements = []
     for obj in document.Objects:
         if draft_type(obj) == "Layer" or getattr(obj, "ViewObject", None) is None:
             continue
-        elements.append((obj.Name, capture_element(obj)))
+        elements.append((obj.Name, obj, capture_element(obj)))
     return layers, elements
 
 
@@ -119,18 +119,26 @@ def restore_managed_weight_snapshot(document, state, original):
     from unistation.levels import _restore_layer_state, restore_captured_view
 
     layers, elements = state
-    for identifier, layer_state in layers:
+    for identifier, recorded, layer_state in layers:
         try:
             layer = document.getObject(identifier)
-            if layer is not None:
-                _restore_layer_state(layer, layer_state)
+            if layer is None:
+                continue
+            if layer is not recorded:
+                note_failure(original, PaletteError(tr("The object set changed. The command was canceled.")))
+                continue
+            _restore_layer_state(layer, layer_state)
         except Exception as exc:
             note_failure(original, exc)
-    for name, capture in elements:
+    for name, recorded, capture in elements:
         try:
             obj = document.getObject(name)
-            if obj is not None:
-                restore_captured_view(obj, capture)
+            if obj is None:
+                continue
+            if obj is not recorded:
+                note_failure(original, PaletteError(tr("The object set changed. The command was canceled.")))
+                continue
+            restore_captured_view(obj, capture)
         except Exception as exc:
             note_failure(original, exc)
 
@@ -144,7 +152,7 @@ def ensure_table_in_transaction(document, created=None):
             name = document.getUniqueObjectName(name)
         table = document.addObject("App::FeaturePython", name)
         if created is not None and table is not None:
-            created.append(table.Name)
+            created.append((table.Name, table))
         if table is None or document.getObject(table.Name) is not table:
             raise PaletteError(tr('Could not save the UniStation line weight table.'))
         LineWeightProxy(table)

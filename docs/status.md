@@ -1,6 +1,6 @@
 # Current status — 18 December 2026
 
-Alpha.15 is the published Windows prerelease. It contains the accepted
+Alpha.16 is the published Windows prerelease. It contains the accepted
 FIX-002/003 work, native Draft layers, task-dialog ownership changes, G4
 document-close fixes, and the stabilized attribute/palette/Draft appearance
 recovery changes. [Download and artifact identities](distribution.md) ·
@@ -42,12 +42,14 @@ profiles. Alpha.14, alpha.12 and earlier artifacts remain unchanged.
 
 ## Verification summary
 
-- `axisflow-core`: 119/119 on system Python 3.11.13.
-- FreeCAD 1.1.4 hidden GUI: `palette_editor` 6/6, `levels_ui` 7/7,
-  `change_attributes` 14/14, `layer_recovery` 24/24.
+- `axisflow-core`: 123/123 on system Python 3.11.13.
+- FreeCAD 1.1.4 hidden GUI: `palette_editor` 7/7, `levels_ui` 7/7,
+  `change_attributes` 14/14, `layer_recovery` 25/25.
 - FreeCAD 26.3.0 hidden GUI: targeted Keep RGB passed; adapted
-  `layer_recovery` passed 19/19 applicable cases. Two legacy cases requiring
-  actually disabled Undo are not applicable there.
+  `layer_recovery` passed the 19 legacy applicable cases. Two legacy cases
+  requiring actually disabled Undo are not applicable there; the newer
+  fast A→B→A hidden-document switch did not reproduce on 26.3 and remains
+  unconfirmed.
 - Earlier G0–G4 checks retain their recorded scope. G4 passed six real-input
   scenarios on both targets. The cause of the earlier 1.1.4 crash with the
   original AxisFlow remains open.

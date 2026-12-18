@@ -10,7 +10,7 @@ UniStation version, Windows file version, current-user scope, NSIS 3.12 pin,
 and `freecad_bundled: false`. FreeCAD is installed separately. Python ABI,
 FreeCAD bounds, profile, and input hashes belong to the selected entry in
 `packaging/build-targets.json`. The version in that common config is
-`0.1.0-alpha.15`. Preparing or compiling does not replace published bytes.
+`0.1.0-alpha.16`. Preparing or compiling does not replace published bytes.
 
 Both declared Windows targets set `installer.enabled` to true.
 `--prepare-only` returns before the compiler and does not require
@@ -58,7 +58,7 @@ python tools/build-installer.py --prepare-only --target windows-x64-fc263-py313 
 ```
 
 The file counts and hashes are the pins in `packaging/build-targets.json`
-and the alpha.15 build manifests. The 1.1 package is AxisFlow 0.2.1
+and the alpha.16 build manifests. The 1.1 package is AxisFlow 0.2.1
 `theme_01-lifecycle` (module SHA-256
 `f3929710ea803adda740acb99e5b29a7705fd020f8898d937497751f955d335b`).
 The 26.3 package is AxisFlow 0.3.1 (module SHA-256
@@ -146,7 +146,7 @@ FreeCAD build, ABI and profile even for a manually selected executable.
 Resolve custom Mod, state and backup directories, including aliases, and
 reject overlap with the other installation.
 
-The alpha.15 `packaging/build-targets.json` assigns separate registry keys
+The alpha.16 `packaging/build-targets.json` assigns separate registry keys
 and shortcut names to the two setups. The generated BUILD-MANIFEST records
 the pinned inputs, payload and artifact hashes, not those installer fields.
 A new run that installs both, removes one, and checks that the other still

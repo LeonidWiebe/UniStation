@@ -427,8 +427,16 @@ def assign_index(document, objects, index):
             use_own_element_color(obj)
 
     def restore(state, original):
-        _restore_element_colors(document, state, original)
-        _remove_named(document, created, original)
+        from unistation.attributes import note_failure
+
+        try:
+            _restore_element_colors(document, state, original)
+        except Exception as exc:
+            note_failure(original, exc)
+        try:
+            _remove_named(document, created, original)
+        except Exception as exc:
+            note_failure(original, exc)
 
     _owned(document, tr('UniStation: indexed color'), change, lambda: before, restore)
 
@@ -516,27 +524,35 @@ def _element_color_state(obj):
     line = None
     if view is not None and "LineColor" in getattr(view, "PropertiesList", ()):
         line = (tuple(view.LineColor), _editor_mask(view, "LineColor"))
-    return obj.Name, _capture_properties(obj, names), line
+    return obj.Name, obj, _capture_properties(obj, names), line
 
 
 def _restore_element_colors(document, states, original):
     from unistation.attributes import _restore_property_rows
 
-    for name, rows, line in states:
-        obj = document.getObject(name)
-        if obj is None:
-            continue
-        _restore_property_rows(obj, rows, original)
-        if line is None:
-            continue
+    from unistation.attributes import note_failure
+
+    for state in states:
         try:
-            view = obj.ViewObject
-            value, mode = line
-            if tuple(view.LineColor) != tuple(value):
-                view.LineColor = value
-            view.setEditorMode("LineColor", mode)
+            name, recorded, rows, line = state
+            obj = document.getObject(name)
+            if obj is None:
+                continue
+            if obj is not recorded:
+                note_failure(original, PaletteError(tr("The object set changed. The command was canceled.")))
+                continue
+            _restore_property_rows(obj, rows, original)
+            if line is None:
+                continue
+            try:
+                view = obj.ViewObject
+                value, mode = line
+                if tuple(view.LineColor) != tuple(value):
+                    view.LineColor = value
+                view.setEditorMode("LineColor", mode)
+            except Exception as exc:
+                note_failure(original, exc)
         except Exception as exc:
-            from unistation.attributes import note_failure
             note_failure(original, exc)
 
 
@@ -556,6 +572,7 @@ def _replace_snapshot(document, created):
     if current is not None:
         palette_state = (
             current.Name,
+            current,
             getattr(current, DATA_PROPERTY),
             getattr(current, SCHEMA_PROPERTY),
             _editor_mask(current, DATA_PROPERTY),
@@ -565,12 +582,12 @@ def _replace_snapshot(document, created):
     for record in read_layers(document):
         layer = document.getObject(record.identifier)
         if layer is not None:
-            layers.append((record.identifier, _layer_state(layer)))
+            layers.append((record.identifier, layer, _layer_state(layer)))
     elements = []
     for obj in document.Objects:
         if draft_type(obj) == "Layer" or getattr(obj, "ViewObject", None) is None:
             continue
-        elements.append((obj.Name, capture_element(obj), _element_color_state(obj)))
+        elements.append((obj.Name, obj, capture_element(obj), _element_color_state(obj)))
     return {
         "document": document,
         "membership": membership(document),
@@ -591,34 +608,53 @@ def _restore_replace(state, original):
             restore_membership(document, state["membership"])
         except Exception as exc:
             note_failure(original, exc)
-    for identifier, layer_state in state["layers"]:
+    for identifier, recorded, layer_state in state["layers"]:
         if document is None:
             break
         try:
             layer = document.getObject(identifier)
-            if layer is not None:
-                _restore_layer_state(layer, layer_state)
+            if layer is None:
+                continue
+            if layer is not recorded:
+                note_failure(original, PaletteError(tr("The object set changed. The command was canceled.")))
+                continue
+            _restore_layer_state(layer, layer_state)
         except Exception as exc:
             note_failure(original, exc)
-    for name, capture, color_state in state["elements"]:
+    for item in state["elements"]:
         if document is None:
             break
-        obj = document.getObject(name)
-        if obj is None:
-            continue
         try:
-            restore_captured_view(obj, capture)
+            name, recorded, capture, color_state = item
+            obj = document.getObject(name)
+            if obj is None:
+                continue
+            if obj is not recorded:
+                note_failure(original, PaletteError(tr("The object set changed. The command was canceled.")))
+                continue
+            try:
+                restore_captured_view(obj, capture)
+            except Exception as exc:
+                note_failure(original, exc)
+            try:
+                _restore_element_colors(document, [color_state], original)
+            except Exception as exc:
+                note_failure(original, exc)
         except Exception as exc:
             note_failure(original, exc)
-        _restore_element_colors(document, [color_state], original)
     palette_state = state["palette"]
-    if document is not None and palette_state is not None and palette_state[0] not in state["created"]:
+    if document is not None and palette_state is not None:
         try:
-            obj = document.getObject(palette_state[0])
-            if obj is not None:
+            name, recorded, data, schema, data_mode, schema_mode = palette_state
+            obj = document.getObject(name)
+            if obj is None:
+                pass
+            elif obj is not recorded:
+                note_failure(original, PaletteError(tr("The object set changed. The command was canceled.")))
+            else:
                 for property_name, value, mode in (
-                        (DATA_PROPERTY, palette_state[1], palette_state[3]),
-                        (SCHEMA_PROPERTY, palette_state[2], palette_state[4])):
+                        (DATA_PROPERTY, data, data_mode),
+                        (SCHEMA_PROPERTY, schema, schema_mode)):
                     try:
                         if property_name not in obj.PropertiesList:
                             raise PaletteError(tr('Could not change element attributes.'))
@@ -640,7 +676,7 @@ def _create_palette(document, colors, created=None):
         name = document.getUniqueObjectName(PALETTE_OBJECT_NAME)
     obj = document.addObject("App::FeaturePython", name)
     if created is not None and obj is not None:
-        created.append(obj.Name)
+        created.append((obj.Name, obj))
     if obj is None or document.getObject(obj.Name) is not obj:
         raise PaletteError(tr('Could not create the document palette.'))
     PaletteProxy(obj)

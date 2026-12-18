@@ -232,6 +232,9 @@ class RecoveryController:
             _warn(exc)
             self._mark_finished(document)
             return
+        if not plan.edits:
+            self._mark_finished(document)
+            return
         automatic = preferences.appearance_recovery() != preferences.ASK
         if automatic and (self.unknown_busy or (stored is None and self.saw_unreadable_busy)):
             # A transaction hides whether the visible mismatch is still the
@@ -240,8 +243,6 @@ class RecoveryController:
             self._mark_finished(document)
             return
         self._mark_finished(document)
-        if not plan.edits:
-            return
         if not automatic:
             self.plan = plan
             self.plan_document = document

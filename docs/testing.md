@@ -174,7 +174,7 @@ scope; individual steps and the environment were not listed. Full regression
 and every installed-feature scenario are not claimed. This documentation
 update did not repeat those runs.
 [Acceptance](#local-checkout-after-alpha12).
-Alpha.12 remains an earlier published release. Alpha.15's two Windows setups
+Alpha.12 remains an earlier published release. Alpha.16's two Windows setups
 and their recorded G4 scope are in [distribution](distribution.md). This page
 does not turn that record into a new smoke or a full regression. G3b on 26.3
 still cannot treat Undo as disabled: writing UndoMode=0 left Undo enabled.
@@ -243,9 +243,9 @@ Documentation/storage maintenance does not repeat either set of product tests.
 The stabilization changes were checked after the first review on clean
 isolated profiles. Alpha.14 remains unchanged; alpha.15 contains the stabilization changes.
 
-- `axisflow-core` on system Python 3.11.13: **119/119 OK**.
-- FreeCAD 1.1.4 hidden GUI, current checkout: `palette_editor` **6/6**,
-  `levels_ui` **7/7**, `change_attributes` **14/14**, `layer_recovery` **24/24**.
+- `axisflow-core` on system Python 3.11.13: **123/123 OK**.
+- FreeCAD 1.1.4 hidden GUI, current checkout: `palette_editor` **7/7**,
+  `levels_ui` **7/7**, `change_attributes` **14/14**, `layer_recovery` **25/25**.
 - FreeCAD 26.3.0 hidden GUI: a targeted Keep RGB scenario passed (ByLayer
   sources, two different visible colors, style/width preserved, save/reopen);
   an adapted `layer_recovery` run passed **19/19 applicable cases**. Two
@@ -259,7 +259,8 @@ isolated profiles. Alpha.14 remains unchanged; alpha.15 contains the stabilizati
   properties on the first element while the palette object disappeared.
   Compensation now uses the verified snapshot for both Undo modes and is also
   run after `abortTransaction`. This is covered by the passing palette and
-  attribute runs.
+  attribute runs. Audit-remediation coverage also checks name-identity ownership,
+  isolated secondary failures and no warning for an empty plan.
 - Residual stabilization checks: `layer_recovery` additionally covers
   returning to A after B was only scheduled, detach while a transaction is
   pending, and closing/reusing a document name cancels the old wait (a fresh
